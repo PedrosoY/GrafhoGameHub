@@ -379,6 +379,18 @@ namespace GrafhoGameHub {
             Activate();
             Focus();
             Topmost = false;
+            FocarJogoSelecionado();
+        }
+
+        // Teclado: o foco fica no jogo selecionado da lista (setas trocam, Enter joga, Tab passa para os botões).
+        private void FocarJogoSelecionado() {
+            Dispatcher.BeginInvoke(() => {
+                if (listaJogos.SelectedItem != null && listaJogos.ItemContainerGenerator.ContainerFromItem(listaJogos.SelectedItem) is ListBoxItem item) {
+                    item.Focus();
+                } else {
+                    listaJogos.Focus();
+                }
+            }, DispatcherPriority.Input);
         }
 
         private void JogoEmExecucaoMudou(bool rodando) {
@@ -597,6 +609,14 @@ namespace GrafhoGameHub {
             Animacoes.EntrarDaEsquerda(linha, emCascata ? Math.Min(indice, 12) * 35 : 0);
         }
 
+        // Enter na lista = jogar (dá para usar o hub só com Tab, setas, Enter e Esc).
+        private void ListaJogos_KeyDown(object sender, KeyEventArgs e) {
+            if (e.Key == Key.Enter && ViewModel.JogarCommand.CanExecute(null)) {
+                ViewModel.JogarCommand.Execute(null);
+                e.Handled = true;
+            }
+        }
+
         private void EnvoltorioJogar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
             if (!buttonJogar.IsEnabled) {
                 Animacoes.Tremer(EnvoltorioJogar);
@@ -755,6 +775,11 @@ namespace GrafhoGameHub {
         }
 
         private void GameWebView_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e) {
+            // a página do jogo pega o foco ao carregar: devolve para a lista (teclado continua navegando o hub)
+            if (IsActive && _janelaAvaliacao == null) {
+                FocarJogoSelecionado();
+            }
+
             if (_origemConteudoAtual != OrigemConteudoWeb.Site
                 || _navegacaoInicialSiteId == null
                 || e.NavigationId != _navegacaoInicialSiteId.Value) {

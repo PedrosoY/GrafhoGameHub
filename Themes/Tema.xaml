@@ -74,6 +74,17 @@
     <!-- BOTÃO PRINCIPAL                                    -->
     <!-- Sombra dura deslocada; ao apertar, o botão "afunda" -->
     <!-- ================================================== -->
+    <!-- Foco pelo teclado (Tab): moldura ciano. Não aparece quando se usa o mouse. -->
+    <Style x:Key="FocoTeclado">
+        <Setter Property="Control.Template">
+            <Setter.Value>
+                <ControlTemplate>
+                    <Rectangle Margin="-4" StrokeThickness="2" Stroke="{StaticResource Destaque}" RadiusX="4" RadiusY="4" SnapsToDevicePixels="True" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="BotaoPrincipal" TargetType="Button">
         <Setter Property="Foreground" Value="{StaticResource Fundo}" />
         <Setter Property="Background" Value="{StaticResource Destaque}" />
@@ -83,7 +94,7 @@
         <Setter Property="Padding" Value="28,0" />
         <Setter Property="Height" Value="60" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoTeclado}" />
         <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
         <Setter Property="RenderTransform">
             <Setter.Value>
@@ -180,7 +191,7 @@
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Padding" Value="10,8" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoTeclado}" />
         <Setter Property="HorizontalContentAlignment" Value="Left" />
         <Setter Property="Template">
             <Setter.Value>
@@ -232,7 +243,7 @@
         <Setter Property="FontSize" Value="13" />
         <Setter Property="Margin" Value="0,0,6,6" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoTeclado}" />
         <Setter Property="RenderTransformOrigin" Value="0.5,0.5" />
         <Setter Property="RenderTransform">
             <Setter.Value>
@@ -389,7 +400,7 @@
         <Setter Property="FontSize" Value="14" />
         <Setter Property="Margin" Value="0,0,0,10" />
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="FocusVisualStyle" Value="{StaticResource FocoTeclado}" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="CheckBox">

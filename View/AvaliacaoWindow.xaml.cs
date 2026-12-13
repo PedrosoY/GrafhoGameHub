@@ -13,6 +13,8 @@ namespace GrafhoGameHub.View {
             InitializeComponent();
             _viewModel = viewModel;
             DataContext = viewModel;
+            // teclado: já começa na primeira nota (setas mudam, Tab vai para a próxima)
+            Loaded += (_, _) => MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
         }
 
         // O comando do botão salva; aqui só fecha depois (se salvou de verdade).

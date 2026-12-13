@@ -15,7 +15,7 @@
         </Grid.RowDefinitions>
 
         <Button Content="✕" Style="{StaticResource BotaoTexto}" FontSize="22" HorizontalAlignment="Right" VerticalAlignment="Top"
-                Margin="0,-14,-20,0" Click="Fechar_Click" ToolTip="Fechar" Panel.ZIndex="1" />
+                Margin="0,-14,-20,0" Click="Fechar_Click" ToolTip="Fechar (Esc)" Panel.ZIndex="1" IsTabStop="False" />
         <StackPanel>
             <TextBlock>
                 <TextBlock.Style>

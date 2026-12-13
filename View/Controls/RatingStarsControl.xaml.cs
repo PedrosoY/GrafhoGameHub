@@ -28,6 +28,33 @@ namespace GrafhoGameHub.View.Controls {
             set => SetValue(NotaProperty, value);
         }
 
+        // Teclado: setas mudam a nota de 1 em 1 (meia estrela); números 0-9 vão direto (0 = 10).
+        protected override void OnKeyDown(KeyEventArgs e) {
+            double? nova = e.Key switch {
+                Key.Right or Key.Up or Key.Add or Key.OemPlus => Nota + 1,
+                Key.Left or Key.Down or Key.Subtract or Key.OemMinus => Nota - 1,
+                >= Key.D1 and <= Key.D9 => e.Key - Key.D0,
+                >= Key.NumPad1 and <= Key.NumPad9 => e.Key - Key.NumPad0,
+                Key.D0 or Key.NumPad0 => 10,
+                Key.Home => 0,
+                Key.End => 10,
+                _ => null
+            };
+
+            if (nova is double n) {
+                Nota = Math.Clamp(n, 0, 10);
+                e.Handled = true;
+                return;
+            }
+
+            base.OnKeyDown(e);
+        }
+
+        protected override void OnMouseDown(MouseButtonEventArgs e) {
+            Focus();
+            base.OnMouseDown(e);
+        }
+
         private void Estrela_Click(object sender, RoutedEventArgs e) {
             if (sender is not Button botao) {
                 return;

@@ -33,7 +33,7 @@
         <!-- Linha da lista de jogos -->
         <Style x:Key="LinhaJogo" TargetType="ListBoxItem">
             <EventSetter Event="Loaded" Handler="LinhaJogo_Loaded" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource FocoTeclado}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="Margin" Value="0,0,0,4" />
             <Setter Property="RenderTransform">
@@ -263,6 +263,7 @@
                 <!-- LISTA DE JOGOS -->
                 <ListBox x:Name="listaJogos"
                          Grid.Row="3"
+                         KeyDown="ListaJogos_KeyDown"
                          ItemsSource="{Binding JogosFiltrados}"
                          SelectedItem="{Binding JogoSelecionado}"
                          ItemContainerStyle="{StaticResource LinhaJogo}"
@@ -401,7 +402,7 @@
             <!-- PÁGINA DO JOGO / AVALIAÇÃO -->
             <Border Grid.Row="1" BorderBrush="{StaticResource Linha}" BorderThickness="1" Background="{StaticResource Superficie}">
                 <Grid>
-                    <Wpf:WebView2 x:Name="GameWebView" DefaultBackgroundColor="#0D151B" />
+                    <Wpf:WebView2 x:Name="GameWebView" DefaultBackgroundColor="#0D151B" KeyboardNavigation.IsTabStop="False" />
                     <!-- Sem o navegador WebView2 na máquina: mostra só a capa -->
                     <Grid x:Name="SemNavegador" Visibility="Collapsed">
                         <Image Source="{Binding JogoSelecionado.IconeGame, Converter={StaticResource CaminhoImagemConverter}}"
