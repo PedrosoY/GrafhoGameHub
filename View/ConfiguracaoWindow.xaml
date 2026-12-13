@@ -276,6 +276,8 @@
                              Background="{StaticResource Linha}" BorderThickness="0" Visibility="Collapsed" />
             </StackPanel>
             <StackPanel Grid.Column="1" Orientation="Horizontal">
+                <Button Content="Painel de resultados" Style="{StaticResource BotaoTexto}" Margin="0,0,18,0" Click="Painel_Click"
+                        ToolTip="Abre no navegador: partidas, notas e teste A/B de todas as máquinas" />
                 <Button Content="Fechar" Style="{StaticResource BotaoTexto}" Margin="0,0,10,0" IsCancel="True" Click="Fechar_Click" />
                 <Button Content="SALVAR" Style="{StaticResource BotaoPrincipal}" Height="50" FontSize="19" Click="Salvar_Click" />
             </StackPanel>

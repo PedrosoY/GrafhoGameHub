@@ -56,6 +56,9 @@ namespace GrafhoGameHub.Service.Dados {
                 progresso?.Report("Baixando avaliações das outras máquinas");
                 int recebidas = await BaixarAvaliacoesAsync(ct);
 
+                progresso?.Report("Baixando o resumo de jogadas");
+                await BaixarResumoAsync(ct);
+
                 return new ResultadoEnvioDados(enviados, recebidas, null);
             } catch (Exception ex) when (ex is not OperationCanceledException) {
                 return new ResultadoEnvioDados(0, 0, ex.GetBaseException().Message);
@@ -128,6 +131,21 @@ namespace GrafhoGameHub.Service.Dados {
             await File.WriteAllTextAsync(ArquivoMarcador, desde.ToString(), ct);
 
             return novas;
+        }
+
+        // Jogadas de todas as máquinas (para "Mais jogados"). Script antigo sem "resumo": fica sem, sem erro.
+        private async Task BaixarResumoAsync(CancellationToken ct) {
+            try {
+                string url = $"{_url}{(_url.Contains('?') ? '&' : '?')}acao=resumo&token={Uri.EscapeDataString(_token)}";
+                using HttpResponseMessage resposta = await Http.GetAsync(url, ct);
+                string texto = await resposta.Content.ReadAsStringAsync(ct);
+                using JsonDocument doc = JsonDocument.Parse(texto);
+                if (doc.RootElement.TryGetProperty("ok", out JsonElement ok) && ok.GetBoolean() && doc.RootElement.TryGetProperty("jogos", out _)) {
+                    Directory.CreateDirectory(FilaEnvio.Pasta);
+                    File.WriteAllText(RankingService.ArquivoResumoRede, texto);
+                }
+            } catch (Exception ex) when (ex is not OperationCanceledException) {
+            }
         }
 
         public static List<Avaliacao> LerAvaliacoesRede() {

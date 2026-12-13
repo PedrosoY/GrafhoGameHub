@@ -60,9 +60,12 @@ function doPost(e) {
 function doGet(e) {
   const p = (e && e.parameter) || {};
   if (!p.acao) return json_({ ok: true, servico: 'grafho-hub' }); // teste de conexão
+  if (p.acao === 'celular') return paginaCelular_(p); // QR code do hub: protegido pela assinatura, não pelo token
   if (p.token !== TOKEN) return json_({ ok: false, erro: 'token inválido' });
 
   if (p.acao === 'listar') return listar_(p.pasta);
+  if (p.acao === 'resumo') return json_(Object.assign({ ok: true }, resumoAtual_()));
+  if (p.acao === 'painel') return painel_();
 
   if (p.acao === 'avaliacoes') {
     const desde = Number(p.desde || 0);
@@ -153,6 +156,79 @@ function gerarResumo() {
   escreverAba_(planilha, 'Jogos', linhasJogos);
   escreverAba_(planilha, 'Teste AB das capas', linhasCapas);
   escreverAba_(planilha, 'Horários', linhasHoras);
+
+  // o mesmo resumo em JSON: o hub usa em "Mais jogados" e o painel mostra
+  const resumo = { gerado: new Date().toISOString(), planilha: planilha.getUrl(), jogos: {}, horas: horas };
+  Object.keys(jogos).forEach(function (nome) {
+    const s = jogos[nome];
+    resumo.jogos[nome] = {
+      vistos: s.vistos, sessoes: s.sessoes, minutosMedio: s.sessoes ? s.segundos / s.sessoes / 60 : 0, horasTotal: s.segundos / 3600,
+      curtas: s.curtas, falhas: s.falhas, avaliacoes: s.avaliacoes, nota: s.notas.length ? media(s.notas) : null, capas: []
+    };
+  });
+  Object.keys(capas).forEach(function (chave) {
+    const c = capas[chave];
+    if (resumo.jogos[c.jogo]) resumo.jogos[c.jogo].capas.push({ capa: c.capa, vistos: c.vistos, jogados: c.jogados });
+  });
+  const texto = JSON.stringify(resumo);
+  const arq = raiz_().getFilesByName('resumo.json');
+  if (arq.hasNext()) arq.next().setContent(texto); else raiz_().createFile('resumo.json', texto, 'application/json');
+  return resumo;
+}
+
+/** Resumo de no máximo 15 min atrás (refaz se estiver velho; não precisa de acionador). */
+function resumoAtual_() {
+  const arq = raiz_().getFilesByName('resumo.json');
+  if (arq.hasNext()) {
+    const f = arq.next();
+    if (Date.now() - f.getLastUpdated().getTime() < 15 * 60 * 1000) {
+      try { return JSON.parse(f.getBlob().getDataAsString('UTF-8')); } catch (e) { /* refaz */ }
+    }
+  }
+  return gerarResumo();
+}
+
+/** Página com os resultados (abra pelo botão "Painel de resultados" nas Configurações do hub). */
+function painel_() {
+  const r = resumoAtual_();
+  const esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  const num = function (v, casas) { return v === null || v === undefined || v === '' ? '-' : Number(v).toFixed(casas); };
+  const nomes = Object.keys(r.jogos).sort(function (a, b) { return r.jogos[b].sessoes - r.jogos[a].sessoes; });
+  const total = nomes.reduce(function (t, n) { return t + r.jogos[n].sessoes; }, 0);
+  const avals = nomes.reduce(function (t, n) { return t + r.jogos[n].avaliacoes; }, 0);
+  const maxS = Math.max.apply(null, nomes.map(function (n) { return r.jogos[n].sessoes; }).concat([1]));
+  let linhas = '';
+  nomes.forEach(function (n) {
+    const j = r.jogos[n];
+    let ab = '-';
+    if (j.capas.length >= 2) {
+      const melhor = j.capas.slice().sort(function (a, b) { return (b.vistos ? b.jogados / b.vistos : 0) - (a.vistos ? a.jogados / a.vistos : 0); })[0];
+      ab = esc(melhor.capa) + ' <small>(' + Math.round(melhor.vistos ? 100 * melhor.jogados / melhor.vistos : 0) + '% jogaram)</small>';
+    }
+    linhas += '<tr><td>' + esc(n) + '</td><td><div class="barra"><i style="width:' + (100 * j.sessoes / maxS) + '%"></i><b>' + j.sessoes + '</b></div></td>'
+      + '<td>' + num(j.minutosMedio, 1) + ' min</td><td>' + num(j.nota, 1) + '</td><td>' + j.avaliacoes + '</td><td>' + j.falhas + '</td><td>' + ab + '</td></tr>';
+  });
+  let horas = '';
+  const maxH = Math.max.apply(null, Object.keys(r.horas || {}).map(function (h) { return r.horas[h]; }).concat([1]));
+  for (let h = 8; h <= 22; h++) {
+    const v = (r.horas || {})[h] || 0;
+    horas += '<div class="h"><i style="height:' + (100 * v / maxH) + '%"></i><span>' + h + 'h</span></div>';
+  }
+  const html = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>GRAFHO - resultados</title><style>'
+    + 'body{margin:0;background:#070B0F;color:#E4F6FC;font:15px Segoe UI,Arial,sans-serif;padding:28px}h1{font-weight:300;color:#16C6F2;margin:0 0 4px}'
+    + '.sub{color:#86A6B3;margin-bottom:22px}.cards{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:24px}.card{background:#0D151B;border-top:3px solid #16C6F2;padding:14px 20px;min-width:150px}'
+    + '.card b{display:block;font-size:30px}.card span{color:#86A6B3;font-size:13px}table{border-collapse:collapse;width:100%;background:#0D151B}'
+    + 'th{background:#16C6F2;color:#070B0F;text-align:left;padding:8px}td{padding:8px;border-bottom:1px solid #1C313C}small{color:#86A6B3}'
+    + '.barra{position:relative;background:#13212A;height:22px;min-width:160px}.barra i{position:absolute;left:0;top:0;bottom:0;background:#0B5D7D}.barra b{position:relative;padding-left:6px;line-height:22px}'
+    + '.horas{display:flex;gap:6px;align-items:flex-end;height:140px;background:#0D151B;padding:12px;margin-top:24px}.h{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}'
+    + '.h i{width:100%;background:#16C6F2;display:block}.h span{color:#86A6B3;font-size:11px;margin-top:4px}a{color:#16C6F2}</style></head><body>'
+    + '<h1>GRAFHO · resultados</h1><div class="sub">atualizado ' + esc(new Date(r.gerado).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))
+    + ' · <a href="' + esc(r.planilha || '#') + '" target="_blank">planilha completa</a></div>'
+    + '<div class="cards"><div class="card"><b>' + total + '</b><span>partidas</span></div><div class="card"><b>' + avals + '</b><span>avaliações</span></div>'
+    + '<div class="card"><b>' + nomes.length + '</b><span>jogos</span></div></div>'
+    + '<table><tr><th>Jogo</th><th>Partidas</th><th>Tempo médio</th><th>Nota</th><th>Avaliações</th><th>Falhas</th><th>Capa que mais converte (teste A/B)</th></tr>' + linhas + '</table>'
+    + '<h3 style="font-weight:400;margin:24px 0 0">Partidas por hora do dia</h3><div class="horas">' + horas + '</div></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('GRAFHO - resultados');
 }
 
 /**
@@ -334,6 +410,7 @@ function concluirJogo_(req) {
       antiga.setName(jogo + ' ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd HH.mm'));
       antiga.moveTo(subpasta_(raiz_(), '_antigos'));
     }
+    limparAntigos_(jogo, 2);
     temp.setName(jogo);
     temp.setDescription('enviado por ' + req.maquina + ' em ' + new Date().toISOString());
   } finally {
@@ -424,6 +501,87 @@ function capa_(capas, jogo, capa) {
   const chave = jogo + '|' + capa;
   if (!capas[chave]) capas[chave] = { jogo: jogo, capa: capa, vistos: 0, jogados: 0 };
   return capas[chave];
+}
+
+/** Em _antigos fica só as últimas `manter` versões de cada jogo (o resto vai para a lixeira do Drive). */
+function limparAntigos_(jogo, manter) {
+  const pasta = subpasta_(raiz_(), '_antigos');
+  const padrao = new RegExp('^' + jogo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' \\d{4}-\\d{2}-\\d{2} \\d{2}\\.\\d{2}$');
+  const versoes = [];
+  const it = pasta.getFolders();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (padrao.test(f.getName())) versoes.push(f);
+  }
+  versoes.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; }); // mais nova primeiro (data no nome)
+  versoes.slice(manter).forEach(function (f) { f.setTrashed(true); });
+}
+
+// ===== AVALIAR PELO CELULAR (QR code na janela de avaliação do hub) =====
+
+function assinar_(texto) {
+  return Utilities.computeHmacSha256Signature(texto, TOKEN, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 24);
+}
+
+function linkValido_(p) {
+  const texto = [p.j, p.m, p.e, p.c].join('|');
+  return p.j && p.m && Number(p.e) * 1000 > Date.now() && assinar_(texto) === String(p.s || '');
+}
+
+function paginaCelular_(p) {
+  const esc = function (t) { return String(t || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+  const estilo = '<style>*{box-sizing:border-box}html,body{overflow-x:hidden}body{margin:0;background:#070B0F;color:#E4F6FC;font:16px Segoe UI,Roboto,Arial,sans-serif;padding:22px}'
+    + 'h1{margin:0 0 4px;font-size:28px}.sub{color:#16C6F2;font-size:14px;margin-bottom:20px}.crit{border-bottom:1px solid #1C313C;padding:12px 0}'
+    + '.crit b{display:block;margin-bottom:8px}.est{display:flex;gap:6px}.est button{flex:1;font-size:30px;background:none;border:0;color:#486371;padding:4px 0}'
+    + '.est button.on{color:#16C6F2}textarea{width:100%;box-sizing:border-box;background:#0D151B;color:#E4F6FC;border:1px solid #1C313C;border-radius:4px;padding:10px;font:inherit;min-height:90px;margin-top:16px}'
+    + '#enviar{width:100%;margin-top:18px;background:#16C6F2;color:#070B0F;border:0;border-radius:4px;padding:16px;font-size:18px;font-weight:700}'
+    + '#enviar:disabled{background:#13212A;color:#486371}.ok{text-align:center;margin-top:30vh;font-size:22px}</style>';
+  const topo = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + estilo + '</head><body>';
+  if (!linkValido_(p)) {
+    return HtmlService.createHtmlOutput(topo + '<div class="ok">Este QR code expirou.<br><small>Abra a avaliação de novo no hub.</small></div></body></html>')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
+  const criterios = String(p.c || 'Nota').split(',').filter(String);
+  let campos = '';
+  criterios.forEach(function (c, i) {
+    campos += '<div class="crit"><b>' + esc(c) + '</b><div class="est" data-i="' + i + '">'
+      + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-n="' + n + '">★</button>'; }).join('') + '</div></div>';
+  });
+  const dados = JSON.stringify({ j: p.j, m: p.m, e: p.e, c: p.c, s: p.s, v: p.v || '' }).replace(/</g, '\\u003c');
+  const html = topo + '<div id="form"><div class="sub">avalie pelo celular</div><h1>' + esc(p.j) + '</h1>' + campos
+    + '<textarea id="com" placeholder="comentário (opcional)"></textarea><button id="enviar" disabled>ENVIAR AVALIAÇÃO</button></div>'
+    + '<script>const D=' + dados + ';const notas=' + JSON.stringify(criterios.map(function () { return 0; })) + ';'
+    + 'document.querySelectorAll(".est").forEach(function(g){g.addEventListener("click",function(ev){const n=+ev.target.dataset.n;if(!n)return;'
+    + 'notas[+g.dataset.i]=n*2;g.querySelectorAll("button").forEach(function(b){b.classList.toggle("on",+b.dataset.n<=n)});'
+    + 'document.getElementById("enviar").disabled=!notas.some(function(x){return x>0})})});'
+    + 'document.getElementById("enviar").onclick=function(){this.disabled=true;this.textContent="enviando...";'
+    + 'google.script.run.withSuccessHandler(function(r){document.body.innerHTML=r.ok?"<div class=ok>Valeu! Sua avaliação foi registrada.</div>":"<div class=ok>"+r.erro+"</div>"})'
+    + '.withFailureHandler(function(){document.getElementById("enviar").disabled=false;document.getElementById("enviar").textContent="tentar de novo"})'
+    + '.salvarAvaliacaoCelular(Object.assign({notas:notas,comentario:document.getElementById("com").value},D))};</script></body></html>';
+  return HtmlService.createHtmlOutput(html).setTitle('Avaliar ' + p.j).addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+/** Chamada pela página do celular (google.script.run). Grava no mesmo formato das avaliações do hub. */
+function salvarAvaliacaoCelular(d) {
+  if (!linkValido_(d)) return { ok: false, erro: 'Este QR code expirou. Abra a avaliação de novo no hub.' };
+  const criterios = String(d.c || 'Nota').split(',').filter(String);
+  const notas = (d.notas || []).map(function (n) { return Math.max(0, Math.min(10, Number(n) || 0)); });
+  if (!notas.some(function (n) { return n > 0; })) return { ok: false, erro: 'Dê pelo menos uma nota.' };
+  const avaliacao = {
+    id: Utilities.getUuid().replace(/-/g, ''),
+    nomeGame: String(d.j), dataAvaliacao: new Date().toISOString(), comentario: String(d.comentario || '').slice(0, 2000),
+    criterios: criterios.map(function (c, i) { return { nomeCriterio: c, nota: notas[i] || 0 }; }),
+    maquina: String(d.m), versao: String(d.v || ''), sugeridaAposJogar: false, celular: true
+  };
+  const trava = LockService.getScriptLock();
+  trava.waitLock(30000);
+  try {
+    const pasta = subpasta_(subpasta_(raiz_(), 'avaliacoes'), limparNome_(d.m));
+    pasta.createFile('celular-' + Date.now() + '-' + avaliacao.id.slice(0, 6) + '.jsonl', JSON.stringify(avaliacao) + '\n', 'application/json');
+  } finally {
+    trava.releaseLock();
+  }
+  return { ok: true };
 }
 
 function planilhaResumo_() {

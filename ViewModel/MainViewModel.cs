@@ -27,6 +27,7 @@ namespace GrafhoGameHub.ViewModel {
         public ICommand SalvarAvaliacaoCommand { get; }
         public ICommand SelecionarGeneroCommand { get; }
         public ICommand SelecionarTodosCommand { get; }
+        public ICommand OrdenarCommand { get; }
         public ICommand AtualizarJogosCommand { get; }
         public ICommand ConfiguracoesCommand { get; }
         public ICommand SairCommand { get; }
@@ -44,6 +45,8 @@ namespace GrafhoGameHub.ViewModel {
         private AvaliacaoService _avaliacaoService;
         private Process? _processoJogoAtual;
         private bool _encerradoComEsc;
+        private bool _encerradoPorTravar;
+        private const int SegundosParaTravado = 30; // janela sem responder por 30 s = travou (carregamento longo não conta)
 
         public ConfiguracaoHub Configuracao { get; private set; }
 
@@ -69,6 +72,7 @@ namespace GrafhoGameHub.ViewModel {
             VoltarCommand = new RelayCommand(VoltarTelaPrincipal);
             SelecionarGeneroCommand = new RelayCommand<FiltroGenero>(SelecionarGenero);
             SelecionarTodosCommand = new RelayCommand(SelecionarTodos);
+            OrdenarCommand = new RelayCommand<string>(Ordenar);
             AtualizarJogosCommand = new RelayCommand(async () => await SincronizarDriveAsync());
             ConfiguracoesCommand = new RelayCommand(AbrirConfiguracoes);
             SairCommand = new RelayCommand(Sair);
@@ -84,7 +88,33 @@ namespace GrafhoGameHub.ViewModel {
         // SELEÇÃO (com tempo na página e capa exibida)
         // =====================================================
 
-        public bool TodosSelecionado => string.IsNullOrWhiteSpace(GeneroSelecionado);
+        public bool TodosSelecionado => string.IsNullOrWhiteSpace(GeneroSelecionado) && Ordenacao == null;
+        public bool MaisJogadosSelecionado => Ordenacao == "jogados";
+        public bool MaisAvaliadosSelecionado => Ordenacao == "avaliados";
+
+        // null = ordem alfabética; "jogados" ou "avaliados" = ranking (mostra todos os jogos, o 1º no topo)
+        private string? _ordenacao;
+        public string? Ordenacao {
+            get => _ordenacao;
+            private set {
+                _ordenacao = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(TodosSelecionado));
+                OnPropertyChanged(nameof(MaisJogadosSelecionado));
+                OnPropertyChanged(nameof(MaisAvaliadosSelecionado));
+            }
+        }
+
+        private void Ordenar(string? modo) {
+            _generoSelecionado = null;
+            foreach (FiltroGenero f in GenerosDisponiveis) f.Selecionado = false;
+            OnPropertyChanged(nameof(GeneroSelecionado));
+            Ordenacao = modo;
+            TelemetriaService.Registrar("Filtro", "Ordenacao", detalhes: modo);
+            AplicarFiltros();
+            // vai para o 1º do ranking
+            JogoSelecionado = JogosFiltrados.FirstOrDefault();
+        }
 
         private Game? _jogoSelecionado;
         private DateTime _selecionadoEm = DateTime.Now;
@@ -146,6 +176,9 @@ namespace GrafhoGameHub.ViewModel {
             get => _generoSelecionado;
             set {
                 _generoSelecionado = value;
+                if (value != null) _ordenacao = null;
+                OnPropertyChanged(nameof(MaisJogadosSelecionado));
+                OnPropertyChanged(nameof(MaisAvaliadosSelecionado));
                 foreach (FiltroGenero f in GenerosDisponiveis) {
                     f.Selecionado = f.NomeGenero.Equals(value, StringComparison.OrdinalIgnoreCase);
                 }
@@ -182,6 +215,7 @@ namespace GrafhoGameHub.ViewModel {
         }
 
         private void SelecionarTodos() {
+            Ordenacao = null;
             GeneroSelecionado = null;
         }
 
@@ -199,6 +233,14 @@ namespace GrafhoGameHub.ViewModel {
 
             if (!string.IsNullOrWhiteSpace(TextoPesquisa)) {
                 filtrados = filtrados.Where(j => j.NomeGame.Contains(TextoPesquisa, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (Ordenacao == "jogados") {
+                Dictionary<string, int> jogadas = RankingService.Jogadas();
+                filtrados = filtrados.OrderByDescending(j => jogadas.GetValueOrDefault(j.NomeGame)).ThenBy(j => j.NomeGame);
+            } else if (Ordenacao == "avaliados") {
+                Dictionary<string, double> notas = RankingService.Notas(_avaliacaoService.CarregarTodas());
+                filtrados = filtrados.OrderByDescending(j => notas.GetValueOrDefault(j.NomeGame)).ThenBy(j => j.NomeGame);
             }
 
             List<Game> lista = filtrados.ToList();
@@ -325,6 +367,7 @@ namespace GrafhoGameHub.ViewModel {
             TimeSpan cpuTotal = TimeSpan.Zero;
 
             _encerradoComEsc = false;
+            _encerradoPorTravar = false;
             _jogouDesdeSelecao = true;
 
             try {
@@ -362,12 +405,27 @@ namespace GrafhoGameHub.ViewModel {
 
                 _pastaJogoAtual = Path.GetDirectoryName(executavel);
 
-                // Amostra memória/CPU do jogo a cada 5 s (dado útil para os devs).
+                // Amostra memória/CPU do jogo a cada 5 s (dado útil para os devs)
+                // e fecha o jogo se a janela parar de responder por muito tempo.
+                DateTime? semResponderDesde = null;
                 while (!_processoJogoAtual.HasExited) {
                     try {
                         _processoJogoAtual.Refresh();
                         memoriaPico = Math.Max(memoriaPico, _processoJogoAtual.PeakWorkingSet64);
                         cpuTotal = _processoJogoAtual.TotalProcessorTime;
+
+                        if (_processoJogoAtual.MainWindowHandle != IntPtr.Zero && !_processoJogoAtual.Responding) {
+                            semResponderDesde ??= DateTime.Now;
+                            if ((DateTime.Now - semResponderDesde.Value).TotalSeconds >= SegundosParaTravado) {
+                                TelemetriaService.Registrar("Jogo", "Jogo travou", jogo.NomeGame);
+                                EncerrarJogoAtual();
+                                _encerradoComEsc = false;
+                                _encerradoPorTravar = true;
+                                SolicitarMensagem?.Invoke($"{jogo.NomeGame} parou de responder e foi fechado.");
+                            }
+                        } else {
+                            semResponderDesde = null;
+                        }
                     } catch {
                     }
 
@@ -393,12 +451,12 @@ namespace GrafhoGameHub.ViewModel {
                 SolicitarMensagem?.Invoke($"Não foi possível iniciar o jogo. {ex.Message}");
             } finally {
                 double segundos = (DateTime.Now - inicio).TotalSeconds;
-                bool falhou = erro != null || (segundos < 10 && codigoSaida is not null and not 0);
+                bool falhou = erro != null || _encerradoPorTravar || (segundos < 10 && codigoSaida is not null and not 0);
 
                 TelemetriaService.Registrar("Jogo", "Sessao de jogo", jogo.NomeGame, erro, new() {
                     ["segundos"] = Math.Round(segundos),
                     ["codigoSaida"] = codigoSaida,
-                    ["encerradoPor"] = _encerradoComEsc ? "esc" : erro != null ? "erro" : "normal",
+                    ["encerradoPor"] = _encerradoPorTravar ? "travou" : _encerradoComEsc ? "esc" : erro != null ? "erro" : "normal",
                     ["falhou"] = falhou,
                     ["memoriaPicoMb"] = memoriaPico / (1024 * 1024),
                     ["cpuSegundos"] = Math.Round(cpuTotal.TotalSeconds),
@@ -763,9 +821,21 @@ namespace GrafhoGameHub.ViewModel {
             _avaliacaoService.InvalidarCache();
             AtualizarNotaMediaJogoSelecionado();
 
-            return r.Erro != null
-                ? $"Não deu para enviar agora ({r.Erro}). Fica guardado e vai depois."
-                : $"Dados em dia: {r.LotesEnviados} lote(s) enviado(s), {r.AvaliacoesRecebidas} avaliação(ões) nova(s) de outras máquinas.";
+            if (r.Erro != null) {
+                // o texto técnico vai para o log; na tela, uma frase curta
+                TelemetriaService.Registrar("Erro", "Erro ao enviar dados", detalhes: r.Erro);
+                return SemInternet(r.Erro)
+                    ? "Sem internet agora. Avaliações e logs ficam guardados e vão depois."
+                    : "Não deu para enviar agora. Fica guardado e vai depois.";
+            }
+
+            return $"Dados em dia: {r.LotesEnviados} lote(s) enviado(s), {r.AvaliacoesRecebidas} avaliação(ões) nova(s) de outras máquinas.";
+        }
+
+        private static bool SemInternet(string erro) {
+            string e = erro.ToLowerInvariant();
+            return new[] { "conex", "connection", "recus", "refused", "tempo limite", "timed out", "timeout", "host", "proxy", "página em vez", "rede", "network", "dns" }
+                .Any(e.Contains);
         }
 
         public int AvaliacoesPendentes => FilaEnvio.ContarPendentes("avaliacoes");

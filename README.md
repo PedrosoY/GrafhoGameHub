@@ -49,12 +49,23 @@ Se a pasta do Drive ficar **restrita**: crie uma conta de serviço, compartilhe 
 As máquinas não têm login Google, então um script pequeno grava na pasta com a sua conta:
 
 1. Abra [script.google.com](https://script.google.com) → **Novo projeto** e cole o conteúdo de `apps-script/Codigo.gs`.
-2. No topo, troque `PASTA_RAIZ_ID` (ID da pasta do Drive) e `TOKEN` (invente um texto secreto).
+2. Em **Configurações do projeto** (engrenagem) → **Propriedades do script**, crie `PASTA_RAIZ_ID` (ID da pasta do Drive) e `TOKEN` (invente um texto secreto). Não escreva esses valores no código: o `Codigo.gs` vai para o GitHub.
 3. **Implantar → Nova implantação → App da Web**: *Executar como*: você; *Quem pode acessar*: **Qualquer pessoa**. Autorize.
 4. Copie a URL (termina em `/exec`) para `ScriptUrl` e o texto secreto para `ScriptToken` no `segredos.json`.
-5. Opcional: em **Acionadores**, crie um diário para `gerarResumo` (planilha "Resumo para os devs" na pasta: sessões, tempo jogado, falhas, teste A/B das capas, horários de pico).
 
-**Atualizar o script** (quando o `Codigo.gs` mudar): cole o código novo no mesmo projeto, mantendo o seu `PASTA_RAIZ_ID` e o `TOKEN`. Depois vá em **Implantar → Gerenciar implantações**, clique no lápis, escolha **Versão: Nova versão** e **Implantar**. A URL continua a mesma. Se o Google pedir, autorize de novo.
+O que o script também faz:
+- **Painel de resultados**: botão nas Configurações do hub. Abre uma página com partidas, tempo médio, notas, falhas, a capa que mais converte no teste A/B e as horas de pico. Ele se atualiza sozinho (no máximo 15 min de atraso) e também atualiza a planilha "Resumo para os devs".
+- **Mais jogados**: o hub baixa o mesmo resumo para ordenar a lista com as partidas de todas as máquinas.
+- **Avaliar pelo celular**: a janela de avaliação mostra um QR code. A pessoa avalia no próprio celular, e a avaliação entra junto com as outras. O link vale 2 h e é assinado com o `TOKEN`.
+- **`_antigos`**: guarda só as 2 últimas versões de cada jogo. As mais velhas vão para a lixeira do Drive.
+
+**Atualizar o script** (quando o `Codigo.gs` mudar): cole o código novo no mesmo projeto, por cima de tudo (o token e a pasta ficam nas Propriedades do script). Depois vá em **Implantar → Gerenciar implantações**, clique no lápis, escolha **Versão: Nova versão** e **Implantar**. A URL continua a mesma. Se o Google pedir, autorize de novo.
+
+## Usar só com o teclado
+
+Tab e Shift+Tab passam pelos botões (moldura ciano), as setas trocam de jogo, Enter joga e Esc fecha janelas. Na avaliação, as setas (ou os números 1 a 9 e 0 para 10) dão a nota.
+
+Jogo que para de responder por 30 s é fechado sozinho, e o hub volta.
 
 ## Adicionar jogos (Configurações)
 

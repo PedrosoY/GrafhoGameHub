@@ -346,6 +346,22 @@ namespace GrafhoGameHub.View {
             }
         }
 
+        private void Painel_Click(object sender, RoutedEventArgs e) {
+            Segredos s = SegredosService.Carregar();
+            if (string.IsNullOrWhiteSpace(s.ScriptUrl)) {
+                StatusTexto.Text = "Configure o script do Drive (ScriptUrl) para ver o painel.";
+                return;
+            }
+
+            string url = $"{s.ScriptUrl}{(s.ScriptUrl.Contains('?') ? '&' : '?')}acao=painel&token={Uri.EscapeDataString(s.ScriptToken)}";
+            try {
+                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(url) { UseShellExecute = true });
+                StatusTexto.Text = "Painel aberto no navegador (o primeiro carregamento pode levar alguns segundos).";
+            } catch (Exception ex) {
+                StatusTexto.Text = "Não deu para abrir o navegador: " + ex.Message;
+            }
+        }
+
         private void Fechar_Click(object sender, RoutedEventArgs e) {
             Close();
         }

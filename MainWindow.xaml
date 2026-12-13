@@ -237,6 +237,16 @@
                             <Run Text="{Binding Jogos.Count, Mode=OneWay}" Foreground="{StaticResource TextoFraco}" />
                         </TextBlock>
                     </RadioButton>
+                    <RadioButton Style="{StaticResource ChipFiltro}"
+                                 GroupName="Generos"
+                                 IsChecked="{Binding MaisJogadosSelecionado, Mode=OneWay}"
+                                 Command="{Binding OrdenarCommand}" CommandParameter="jogados"
+                                 Content="Mais jogados" />
+                    <RadioButton Style="{StaticResource ChipFiltro}"
+                                 GroupName="Generos"
+                                 IsChecked="{Binding MaisAvaliadosSelecionado, Mode=OneWay}"
+                                 Command="{Binding OrdenarCommand}" CommandParameter="avaliados"
+                                 Content="Mais bem avaliados" />
                     <ItemsControl ItemsSource="{Binding GenerosDisponiveis}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
