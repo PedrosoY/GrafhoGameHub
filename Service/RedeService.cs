@@ -81,8 +81,9 @@ namespace GrafhoGameHub.Service {
         }
 
         // HttpClient compartilhado (com tempo limite) para chamadas curtas.
-        public static HttpClient CriarCliente(TimeSpan? limite = null) {
+        public static HttpClient CriarCliente(TimeSpan? limite = null, bool seguirRedirecionamento = true) {
             HttpClient cliente = new HttpClient(new SocketsHttpHandler {
+                AllowAutoRedirect = seguirRedirecionamento,
                 AutomaticDecompression = DecompressionMethods.All,
                 PooledConnectionLifetime = TimeSpan.FromMinutes(5),
                 ConnectTimeout = TimeSpan.FromSeconds(15)

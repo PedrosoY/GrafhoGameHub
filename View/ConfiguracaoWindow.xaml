@@ -127,6 +127,24 @@
                             </Button>
                         </StackPanel>
                         <StackPanel Grid.Column="2">
+                            <TextBlock Text="adicionar jogo (vai para esta máquina e depois para o drive)" Style="{StaticResource Rotulo}" Margin="0,0,0,6" />
+                            <Grid Margin="0,0,0,16">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="10" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="BotaoAdicionarArquivo" Style="{StaticResource BotaoPrincipal}" Height="46" FontSize="15"
+                                        HorizontalAlignment="Stretch" Click="AdicionarArquivo_Click"
+                                        ToolTip="Um .html, .exe ou .zip (ex.: da pasta Downloads)">
+                                    <TextBlock Text="+ ARQUIVO" />
+                                </Button>
+                                <Button x:Name="BotaoAdicionarPasta" Grid.Column="2" Style="{StaticResource BotaoSecundario}" Height="46" FontSize="15"
+                                        HorizontalAlignment="Stretch" Click="AdicionarPasta_Click"
+                                        ToolTip="A pasta inteira do jogo (ex.: build do Unity)">
+                                    <TextBlock Text="+ PASTA" />
+                                </Button>
+                            </Grid>
                             <TextBlock Text="enviar jogo desta máquina para o drive" Style="{StaticResource Rotulo}" Margin="0,0,0,6" />
                     <ListBox x:Name="ListaJogosLocais"
                              Height="132"

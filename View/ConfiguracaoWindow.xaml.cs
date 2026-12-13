@@ -156,6 +156,54 @@ namespace GrafhoGameHub.View {
             }
         }
 
+        // =====================================================
+        // ADICIONAR JOGO
+        // =====================================================
+
+        private void AdicionarArquivo_Click(object sender, RoutedEventArgs e) {
+            Microsoft.Win32.OpenFileDialog dialogo = new() {
+                Title = "Escolha o jogo (.html, .exe ou .zip)",
+                Filter = "Jogos (*.html;*.htm;*.exe;*.zip)|*.html;*.htm;*.exe;*.zip",
+                InitialDirectory = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"),
+                Multiselect = true
+            };
+
+            if (dialogo.ShowDialog(this) == true) {
+                _ = AdicionarAsync(dialogo.FileNames);
+            }
+        }
+
+        private void AdicionarPasta_Click(object sender, RoutedEventArgs e) {
+            Microsoft.Win32.OpenFolderDialog dialogo = new() { Title = "Escolha a pasta do jogo", Multiselect = true };
+
+            if (dialogo.ShowDialog(this) == true) {
+                _ = AdicionarAsync(dialogo.FolderNames);
+            }
+        }
+
+        private async Task AdicionarAsync(string[] caminhos) {
+            if (_ocupado) {
+                return;
+            }
+
+            _ocupado = true;
+            BotaoAdicionarArquivo.IsEnabled = BotaoAdicionarPasta.IsEnabled = BotaoEnviar.IsEnabled = false;
+
+            try {
+                List<string> resultados = new();
+                foreach (string caminho in caminhos) {
+                    resultados.Add(await _viewModel.AdicionarJogoAsync(caminho, new Progress<StatusSincronizacao>(MostrarStatus)));
+                }
+
+                StatusTexto.Text = string.Join("\n", resultados);
+                ListaJogosLocais.ItemsSource = _viewModel.Jogos;
+            } finally {
+                StatusProgresso.Visibility = Visibility.Collapsed;
+                BotaoAdicionarArquivo.IsEnabled = BotaoAdicionarPasta.IsEnabled = BotaoEnviar.IsEnabled = true;
+                _ocupado = false;
+            }
+        }
+
         private async void EnviarJogo_Click(object sender, RoutedEventArgs e) {
             if (_ocupado) {
                 return;

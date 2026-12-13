@@ -54,6 +54,29 @@ As máquinas não têm login Google, então um script pequeno grava na pasta com
 4. Copie a URL (termina em `/exec`) para `ScriptUrl` e o texto secreto para `ScriptToken` no `segredos.json`.
 5. Opcional: em **Acionadores**, crie um diário para `gerarResumo` (planilha "Resumo para os devs" na pasta: sessões, tempo jogado, falhas, teste A/B das capas, horários de pico).
 
+**Atualizar o script** (quando o `Codigo.gs` mudar): cole o código novo no mesmo projeto, mantendo o seu `PASTA_RAIZ_ID` e o `TOKEN`. Depois vá em **Implantar → Gerenciar implantações**, clique no lápis, escolha **Versão: Nova versão** e **Implantar**. A URL continua a mesma. Se o Google pedir, autorize de novo.
+
+## Adicionar jogos (Configurações)
+
+**+ ARQUIVO** (.html, .exe ou .zip) ou **+ PASTA**: o jogo é copiado para a pasta de jogos desta máquina e já aparece no hub. Depois vai para o Drive sozinho, pelo script, sem login. Sem internet, fica numa lista e vai na próxima sincronização.
+
+- `.html` e `.zip` viram uma pasta com o nome do arquivo (`Santa_Gear_v12.html` vira "Santa Gear v12").
+- `.exe` leva a pasta dele junto (necessário no Unity). Um .exe solto em Downloads ou na Área de Trabalho vai sozinho.
+
+### Várias máquinas ao mesmo tempo
+
+| Situação | O que acontece |
+|---|---|
+| Duas máquinas enviam o mesmo jogo | O envio vai para `Jogos/.enviando <jogo>`, que fica travado para a primeira máquina. A segunda espera e tenta de novo na próxima sincronização. Envio parado há mais de 2 h é assumido por outra máquina. |
+| Versão nova de um jogo que já existe | Ela só substitui a atual no fim, de uma vez. Ninguém baixa uma metade nova e outra velha. A versão anterior vai para `_antigos/<jogo> <data>`; para voltar, é só mover a pasta de volta. |
+| Arquivos iguais | Não são reenviados: são copiados dentro do próprio Drive (compara pelo md5). |
+| As outras máquinas | Ficam sabendo do que mudou pela lista do script, com md5, e baixam só os arquivos diferentes. |
+| Enquanto esta máquina não terminou de enviar | Ela não baixa a versão do Drive por cima da sua. |
+| Duas versões no hub | Dê nomes diferentes às pastas ("Jogo" e "Jogo v2"). |
+| Avaliações e logs | Lote com nome único por máquina; avaliação repetida é descartada. |
+
+`_antigos` e as pastas que começam com `.` nunca são baixadas pelas máquinas.
+
 Cada máquina manda lotes com nome único (nome da máquina + GUID); lote repetido é ignorado e avaliação repetida é descartada pelo `Id`. Sem internet, tudo fica em `%LocalAppData%\GrafhoGameHub\dados` e vai depois (ao abrir, no modo ocioso ou no botão **Enviar avaliações e logs agora**).
 
 ## Configurações (senha)

@@ -23,6 +23,9 @@ function doPost(e) {
   try {
     const req = JSON.parse(e.postData.contents);
     if (req.token !== TOKEN) return json_({ ok: false, erro: 'token inválido' });
+    if (req.acao === 'iniciarJogo') return iniciarJogo_(req);
+    if (req.acao === 'subirArquivo') return subirArquivo_(req);
+    if (req.acao === 'concluirJogo') return concluirJogo_(req);
     if (req.acao !== 'gravar') return json_({ ok: false, erro: 'ação desconhecida' });
     if (PASTAS_PERMITIDAS.indexOf(req.pasta) < 0) return json_({ ok: false, erro: 'pasta não permitida' });
 
@@ -51,6 +54,8 @@ function doGet(e) {
   const p = (e && e.parameter) || {};
   if (!p.acao) return json_({ ok: true, servico: 'grafho-hub' }); // teste de conexão
   if (p.token !== TOKEN) return json_({ ok: false, erro: 'token inválido' });
+
+  if (p.acao === 'listar') return listar_(p.pasta);
 
   if (p.acao === 'avaliacoes') {
     const desde = Number(p.desde || 0);
@@ -141,6 +146,186 @@ function gerarResumo() {
   escreverAba_(planilha, 'Jogos', linhasJogos);
   escreverAba_(planilha, 'Teste AB das capas', linhasCapas);
   escreverAba_(planilha, 'Horários', linhasHoras);
+}
+
+/**
+ * Envio de jogo adicionado numa máquina (botão "Adicionar jogo" do hub).
+ *
+ * Duas máquinas / duas versões, sem misturar arquivos:
+ *  1. iniciarJogo: cria "Jogos/.enviando <jogo>" (se outra máquina estiver
+ *     enviando o mesmo jogo há menos de 2 h, recusa e o hub tenta depois);
+ *  2. subirArquivo: cada arquivo vai para essa pasta temporária. Arquivo igual
+ *     (md5) ao da versão atual é copiado dentro do Drive, sem reenviar;
+ *  3. concluirJogo: a versão atual vai para "_antigos/<jogo> <data>" e a nova
+ *     assume o nome, de uma vez. Vence o último envio completo; nada se perde.
+ * Para ter duas versões no hub, dê nomes diferentes ("Jogo v2").
+ * Os bytes vão direto para o Google (upload resumable), então jogos grandes
+ * não passam pelo limite do script.
+ */
+function pastaDosJogos_() {
+  const raiz = raiz_();
+  const it = raiz.getFoldersByName('Jogos');
+  return it.hasNext() ? it.next() : raiz; // mesma regra das máquinas ao baixar
+}
+
+function nomeJogo_(req) {
+  const jogo = String(req.jogo || '').replace(/[\\/:*?"<>|]/g, '_').trim();
+  if (!jogo || jogo[0] === '.' || jogo[0] === '_' || ['avaliacoes', 'logs', 'jogos'].indexOf(jogo.toLowerCase()) >= 0) throw new Error('nome de jogo inválido');
+  return jogo;
+}
+
+function iniciarJogo_(req) {
+  const jogo = nomeJogo_(req), base = pastaDosJogos_(), nomeTemp = '.enviando ' + jogo;
+  const trava = LockService.getScriptLock();
+  trava.waitLock(30000);
+  try {
+    const it = base.getFoldersByName(nomeTemp);
+    if (it.hasNext()) {
+      const temp = it.next();
+      const desc = temp.getDescription() || '';
+      const recente = Date.now() - temp.getLastUpdated().getTime() < 2 * 3600 * 1000;
+      if (recente && desc !== String(req.maquina)) return json_({ ok: false, ocupado: true, erro: 'outra máquina está enviando ' + jogo + ' agora' });
+      if (desc !== String(req.maquina)) temp.setTrashed(true); else return json_({ ok: true }); // retoma o próprio envio
+    }
+    base.createFolder(nomeTemp).setDescription(String(req.maquina));
+  } finally {
+    trava.releaseLock();
+  }
+  return json_({ ok: true });
+}
+
+function caminhoNaPasta_(pasta, partes, criar) {
+  for (let i = 0; i < partes.length; i++) {
+    const it = pasta.getFoldersByName(partes[i]);
+    if (it.hasNext()) pasta = it.next();
+    else if (criar) pasta = pasta.createFolder(partes[i]);
+    else return null;
+  }
+  return pasta;
+}
+
+function subirArquivo_(req) {
+  const jogo = nomeJogo_(req), base = pastaDosJogos_();
+  const partes = String(req.caminho || '').split(/[\\/]/).filter(function (p) { return p && p !== '.' && p !== '..'; });
+  if (!partes.length) return json_({ ok: false, erro: 'caminho inválido' });
+  const nome = partes.pop();
+
+  const itTemp = base.getFoldersByName('.enviando ' + jogo);
+  if (!itTemp.hasNext()) return json_({ ok: false, erro: 'envio não iniciado' });
+  const temp = itTemp.next();
+  if ((temp.getDescription() || '') !== String(req.maquina)) return json_({ ok: false, ocupado: true, erro: 'outra máquina assumiu o envio de ' + jogo });
+
+  const trava = LockService.getScriptLock();
+  trava.waitLock(30000);
+  let destino;
+  try { destino = caminhoNaPasta_(temp, partes, true); } finally { trava.releaseLock(); }
+
+  // já está na pasta temporária (envio retomado)?
+  const jaTem = destino.getFilesByName(nome);
+  if (jaTem.hasNext()) {
+    const f = jaTem.next();
+    if (md5Drive_(f.getId()) === String(req.md5 || '').toLowerCase()) return json_({ ok: true, igual: true });
+    f.setTrashed(true);
+  }
+
+  // igual ao da versão atual: copia dentro do Drive
+  const itAtual = base.getFoldersByName(jogo);
+  if (itAtual.hasNext()) {
+    const pastaAtual = caminhoNaPasta_(itAtual.next(), partes, false);
+    if (pastaAtual) {
+      const iguais = pastaAtual.getFilesByName(nome);
+      while (iguais.hasNext()) {
+        const f = iguais.next();
+        if (req.md5 && md5Drive_(f.getId()) === String(req.md5).toLowerCase()) { f.makeCopy(nome, destino); return json_({ ok: true, igual: true }); }
+      }
+    }
+  }
+
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true', {
+    method: 'post',
+    contentType: 'application/json; charset=UTF-8',
+    payload: JSON.stringify({ name: nome, parents: [destino.getId()] }),
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Length': String(Number(req.tamanho || 0)) },
+    muteHttpExceptions: true
+  });
+  const url = r.getHeaders()['Location'] || r.getHeaders()['location'];
+  if (!url) return json_({ ok: false, erro: 'Drive recusou: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200) });
+  return json_({ ok: true, url: url });
+}
+
+function concluirJogo_(req) {
+  const jogo = nomeJogo_(req), base = pastaDosJogos_();
+  const trava = LockService.getScriptLock();
+  trava.waitLock(30000);
+  try {
+    const itTemp = base.getFoldersByName('.enviando ' + jogo);
+    if (!itTemp.hasNext()) return json_({ ok: false, erro: 'envio não iniciado' });
+    const temp = itTemp.next();
+    if ((temp.getDescription() || '') !== String(req.maquina)) return json_({ ok: false, ocupado: true, erro: 'outra máquina assumiu o envio de ' + jogo });
+
+    const atuais = base.getFoldersByName(jogo);
+    while (atuais.hasNext()) {
+      const antiga = atuais.next();
+      antiga.setName(jogo + ' ' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd HH.mm'));
+      antiga.moveTo(subpasta_(raiz_(), '_antigos'));
+    }
+    temp.setName(jogo);
+    temp.setDescription('enviado por ' + req.maquina + ' em ' + new Date().toISOString());
+  } finally {
+    trava.releaseLock();
+  }
+  return json_({ ok: true });
+}
+
+/**
+ * Lista uma pasta e tudo o que está dentro (com data e md5), numa chamada só.
+ * As máquinas usam isso para saber exatamente o que mudou num jogo.
+ * Só pastas dentro da pasta do hub; pula .enviando, _antigos, avaliacoes e logs.
+ */
+function listar_(pastaId) {
+  pastaId = String(pastaId || PASTA_RAIZ_ID);
+  if (!dentroDaRaiz_(pastaId)) return json_({ ok: false, erro: 'pasta fora do hub' });
+  const token = ScriptApp.getOAuthToken(), itens = [], fila = [pastaId];
+  while (fila.length) {
+    const pai = fila.shift();
+    let pagina = '';
+    do {
+      const q = encodeURIComponent("'" + pai + "' in parents and trashed = false");
+      const url = 'https://www.googleapis.com/drive/v3/files?q=' + q + '&pageSize=1000&supportsAllDrives=true&includeItemsFromAllDrives=true'
+        + '&fields=nextPageToken,files(id,name,mimeType,modifiedTime,md5Checksum,size)' + (pagina ? '&pageToken=' + pagina : '');
+      const r = JSON.parse(UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token } }).getContentText());
+      (r.files || []).forEach(function (f) {
+        const pasta = f.mimeType === 'application/vnd.google-apps.folder';
+        const pular = /^[._]/.test(f.name) || (pasta && pai === PASTA_RAIZ_ID && /^(avaliacoes|logs)$/i.test(f.name));
+        if (pular) return;
+        itens.push({ id: f.id, nome: f.name, pasta: pasta, pai: pai, modificado: f.modifiedTime || null, md5: f.md5Checksum || null, tamanho: f.size ? Number(f.size) : null });
+        if (pasta) fila.push(f.id);
+      });
+      pagina = r.nextPageToken || '';
+    } while (pagina);
+  }
+  return json_({ ok: true, itens: itens });
+}
+
+function dentroDaRaiz_(id) {
+  if (id === PASTA_RAIZ_ID) return true;
+  let atual = [DriveApp.getFolderById(id)];
+  for (let nivel = 0; nivel < 12 && atual.length; nivel++) {
+    const proximos = [];
+    for (let i = 0; i < atual.length; i++) {
+      const pais = atual[i].getParents();
+      while (pais.hasNext()) { const p = pais.next(); if (p.getId() === PASTA_RAIZ_ID) return true; proximos.push(p); }
+    }
+    atual = proximos;
+  }
+  return false;
+}
+
+function md5Drive_(id) {
+  const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + id + '?fields=md5Checksum&supportsAllDrives=true', {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true
+  });
+  try { return JSON.parse(r.getContentText()).md5Checksum || ''; } catch (e) { return ''; }
 }
 
 // ---------- auxiliares ----------

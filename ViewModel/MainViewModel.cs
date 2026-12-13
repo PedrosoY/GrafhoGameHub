@@ -690,7 +690,8 @@ namespace GrafhoGameHub.ViewModel {
             try {
                 SincronizadorJogos sincronizador = new SincronizadorJogos(fonte, _gameService.PastaJogos) {
                     // Não disputa disco/internet com um jogo rodando.
-                    Pausar = () => _jogoEmExecucao
+                    Pausar = () => _jogoEmExecucao,
+                    Ignorar = nome => AdicionarJogoService.Pendentes().Contains(nome, StringComparer.OrdinalIgnoreCase)
                 };
 
                 ResultadoSincronizacao resultado = await Task.Run(() =>
@@ -721,6 +722,10 @@ namespace GrafhoGameHub.ViewModel {
                     AtualizarListaJogos();
                 }
             }
+
+            if (AdicionarJogoService.Pendentes().Count > 0 && !JogoEmExecucao) {
+                _ = EnviarJogosPendentesAsync();
+            }
         }
 
         // =====================================================
@@ -747,7 +752,77 @@ namespace GrafhoGameHub.ViewModel {
         public int AvaliacoesPendentes => FilaEnvio.ContarPendentes("avaliacoes");
         public int EventosPendentes => FilaEnvio.ContarPendentes("eventos");
 
+        // =====================================================
+        // ADICIONAR JOGO (de fora para a pasta local, depois para o Drive)
+        // =====================================================
+
+        public async Task<string> AdicionarJogoAsync(string origem, IProgress<StatusSincronizacao> progresso) {
+            string nome;
+
+            try {
+                progresso.Report(new StatusSincronizacao("Copiando o jogo para a pasta de jogos", null));
+                nome = await Task.Run(() => AdicionarJogoService.Adicionar(origem, _gameService.PastaJogos));
+            } catch (Exception ex) {
+                return "Não deu para adicionar: " + ex.Message;
+            }
+
+            TelemetriaService.Registrar("Drive", "Jogo adicionado", nome);
+            AtualizarListaJogos();
+            JogoSelecionado = Jogos.FirstOrDefault(j => j.NomeGame.Equals(nome, StringComparison.OrdinalIgnoreCase)) ?? JogoSelecionado;
+
+            if (!EnviadorScript.Configurado && !EnviadorDrive.Configurado) {
+                return $"{nome} adicionado (o envio para o Drive não está configurado).";
+            }
+
+            AdicionarJogoService.MarcarPendente(nome);
+            string envio = await EnviarJogosPendentesAsync(progresso);
+            return $"{nome} adicionado. {envio}";
+        }
+
+        private static readonly SemaphoreSlim EnvioJogos = new SemaphoreSlim(1, 1);
+
+        // Manda para o Drive os jogos adicionados que ainda não foram (sem internet: fica para depois).
+        public async Task<string> EnviarJogosPendentesAsync(IProgress<StatusSincronizacao>? progresso = null) {
+            if (!EnviadorScript.Configurado || !await EnvioJogos.WaitAsync(0)) {
+                return "";
+            }
+
+            List<string> mensagens = new();
+
+            try {
+                foreach (string nome in AdicionarJogoService.Pendentes()) {
+                    string pasta = Path.Combine(_gameService.PastaJogos, nome);
+
+                    if (!Directory.Exists(pasta)) {
+                        AdicionarJogoService.MarcarEnviado(nome); // foi apagado da máquina
+                        continue;
+                    }
+
+                    try {
+                        int n = await Task.Run(() => new EnviadorScript().EnviarJogoAsync(pasta, progresso, CancellationToken.None));
+                        AdicionarJogoService.MarcarEnviado(nome);
+                        TelemetriaService.Registrar("Drive", "Jogo enviado", nome, $"Arquivos: {n}");
+                        mensagens.Add($"{nome} já está no Drive.");
+                    } catch (JogoOcupadoException ex) {
+                        mensagens.Add($"{nome}: {ex.Message}; tento de novo depois.");
+                    } catch (Exception ex) {
+                        TelemetriaService.Registrar("Erro", "Erro ao enviar jogo", nome, ex.Message);
+                        mensagens.Add($"{nome} vai para o Drive depois ({ex.GetBaseException().Message}).");
+                    }
+                }
+            } finally {
+                EnvioJogos.Release();
+            }
+
+            return string.Join(" ", mensagens);
+        }
+
         public async Task<string> EnviarJogoParaDriveAsync(Game jogo, IProgress<StatusSincronizacao> progresso) {
+            if (EnviadorScript.Configurado) {
+                AdicionarJogoService.MarcarPendente(Path.GetFileName(jogo.PastaGame.TrimEnd(Path.DirectorySeparatorChar)));
+                return await EnviarJogosPendentesAsync(progresso);
+            }
+
             try {
                 int enviados = await new EnviadorDrive().EnviarJogoAsync(jogo.PastaGame, progresso, CancellationToken.None);
                 TelemetriaService.Registrar("Drive", "Jogo enviado", jogo.NomeGame, $"Arquivos: {enviados}");

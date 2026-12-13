@@ -45,6 +45,9 @@ namespace GrafhoGameHub.Service.Drive {
         // Enquanto devolver true (ex.: jogo rodando), a sincronização espera.
         public Func<bool>? Pausar { get; set; }
 
+        // Jogos que esta máquina ainda vai ENVIAR: não baixa a versão do Drive por cima.
+        public Func<string, bool>? Ignorar { get; set; }
+
         private async Task EsperarSePausadoAsync(CancellationToken ct) {
             while (Pausar?.Invoke() == true) {
                 await Task.Delay(2000, ct);
@@ -63,6 +66,11 @@ namespace GrafhoGameHub.Service.Drive {
 
             if (!string.IsNullOrWhiteSpace(contaServico) || !string.IsNullOrWhiteSpace(segredos.DriveApiKey)) {
                 return new FonteDriveApi(segredos.DriveApiKey, contaServico);
+            }
+
+            // Script de dados configurado: lista com md5 (detecta jogo atualizado sem chave de API).
+            if (!string.IsNullOrWhiteSpace(segredos.ScriptUrl)) {
+                return new FonteScript();
             }
 
             return new FontePublicaSemChave();
@@ -93,6 +101,13 @@ namespace GrafhoGameHub.Service.Drive {
                 new(StringComparer.OrdinalIgnoreCase);
 
             foreach (ItemDrive item in itens) {
+                // pastas do script de dados (avaliações/logs) não são jogos
+                // e nem as pastas de envio em andamento (.enviando) ou versões antigas (_antigos)
+                if (item.Nome.StartsWith('.') || item.Nome.StartsWith('_')
+                    || (item.EhPasta && (item.Nome.Equals("avaliacoes", StringComparison.OrdinalIgnoreCase) || item.Nome.Equals("logs", StringComparison.OrdinalIgnoreCase)))) {
+                    continue;
+                }
+
                 if (item.EhPasta) {
                     string nome = NomeSeguro(item.Nome);
                     jogos[nome] = (item, jogos.GetValueOrDefault(nome).Arquivo);
@@ -111,6 +126,10 @@ namespace GrafhoGameHub.Service.Drive {
                 await EsperarSePausadoAsync(ct);
 
                 string prefixo = $"{nomeJogo} ({indice}/{jogos.Count})";
+
+                if (Ignorar?.Invoke(nomeJogo) == true) {
+                    continue;
+                }
 
                 try {
                     List<(string Caminho, ItemDrive Item)>? arquivosPasta = null;
