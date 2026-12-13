@@ -53,14 +53,13 @@
                             <TextBlock Text="Ligar as travas do quiosque nesta máquina" FontWeight="SemiBold" />
                         </CheckBox>
                         <UniformGrid Columns="2" Margin="30,2,0,0" IsEnabled="{Binding IsChecked, ElementName=ModoAdminCheck}">
-                            <CheckBox x:Name="BloquearAtalhosCheck" Style="{StaticResource Caixinha}" Content="Bloquear Windows, Alt+Tab, Ctrl+Esc" />
                             <CheckBox x:Name="BloquearGerenciadorCheck" Style="{StaticResource Caixinha}" Content="Ctrl+Alt+Del sem Gerenciador de Tarefas" />
                             <CheckBox x:Name="ManterNaFrenteCheck" Style="{StaticResource Caixinha}" Content="Sempre em tela cheia e na frente" />
                             <CheckBox x:Name="ReabrirCheck" Style="{StaticResource Caixinha}" Content="Reabrir sozinho se for fechado" />
                             <CheckBox x:Name="IniciarWindowsCheck" Style="{StaticResource Caixinha}" Content="Abrir junto com o Windows" />
                         </UniformGrid>
                         <TextBlock Foreground="{StaticResource TextoSuave}" FontSize="13" TextWrapping="Wrap" Margin="30,0,0,0"
-                                   Text="Tudo é desfeito ao sair com a senha. O Ctrl+Alt+Del continua abrindo a tela azul do Windows (nenhum programa consegue bloquear isso), mas sem o Gerenciador de Tarefas." />
+                                   Text="Windows, Alt+Tab e Ctrl+Esc ficam sempre bloqueados. Tudo é desfeito ao sair com a senha. O Ctrl+Alt+Del continua abrindo a tela azul do Windows (nenhum programa consegue bloquear isso), mas sem o Gerenciador de Tarefas." />
                         <CheckBox x:Name="ImpedirSuspensaoCheck" Style="{StaticResource Caixinha}" Margin="0,14,0,0"
                                   Content="Nunca dormir, hibernar ou apagar a tela enquanto o hub estiver aberto" />
                     </StackPanel>

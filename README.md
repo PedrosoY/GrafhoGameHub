@@ -58,7 +58,7 @@ Cada máquina manda lotes com nome único (nome da máquina + GUID); lote repeti
 
 ## Configurações (senha)
 
-- **Modo admin**: caixinhas para bloquear Windows/Alt+Tab, tirar o Gerenciador de Tarefas do Ctrl+Alt+Del, manter em tela cheia na frente, reabrir se fechar e abrir com o Windows. Tudo é desfeito ao sair com a senha.
+- **Travas da feira**: Windows, Alt+Tab e Ctrl+Esc ficam sempre bloqueados. O **Modo admin** já vem ligado (abriu, está pronto para a feira): tira o Gerenciador de Tarefas do Ctrl+Alt+Del, mantém em tela cheia na frente, reabre se fechar e abre com o Windows — cada um com sua caixinha. Tudo é desfeito ao sair com a senha. Rodando pelo Visual Studio (com depurador) o guardião e o bloqueio do Gerenciador não ligam.
 - **Rede e proxy**: automático (proxy do Windows), manual ou sem proxy. O botão **Usar proxy da faculdade (RA)** preenche `proxylab2.uniararas.br:8080`; digite RA e senha. O login fica só na máquina (protegido pelo Windows) e o hub nunca pede sozinho.
 - **Focar na atualização**: baixa e instala a versão nova agora, com a tela de progresso.
 - O hub nunca deixa o PC dormir/hibernar enquanto está aberto. Depois de 5 min sem ninguém mexer (ajustável), vira vitrine e aproveita para atualizar tudo.

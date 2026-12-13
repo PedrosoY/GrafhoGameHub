@@ -5,8 +5,8 @@ namespace GrafhoGameHub.Model {
         public string SenhaSaida { get; set; } = string.Empty;
 
         // ===== MODO ADMIN (travas do quiosque) =====
-        public bool ModoAdmin { get; set; }
-        public bool BloquearAtalhos { get; set; } = true;          // Win, Alt+Tab, Ctrl+Esc
+        // Já vem ligado: abriu o hub, está pronto para a feira.
+        public bool ModoAdmin { get; set; } = true;
         public bool BloquearGerenciadorTarefas { get; set; } = true; // Ctrl+Alt+Del não abre o Gerenciador
         public bool ManterNaFrente { get; set; } = true;            // volta para a frente se algo tirar o foco
         public bool ReabrirSeFechar { get; set; } = true;           // guardião reabre o hub

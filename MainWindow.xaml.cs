@@ -193,9 +193,12 @@ namespace GrafhoGameHub {
         }
 
         private void AplicarTravas(ConfiguracaoHub c) {
-            _kioskKeyboardService.BloquearAtalhos = c.ModoAdmin && c.BloquearAtalhos;
+            // Windows, Alt+Tab, Ctrl+Esc: SEMPRE bloqueados (ninguém sai do hub).
+            _kioskKeyboardService.BloquearAtalhos = true;
 
-            if (c.ModoAdmin && c.ReabrirSeFechar) {
+            // Rodando pelo Visual Studio (depurador) não liga o guardião,
+            // para não reabrir o hub enquanto você programa.
+            if (c.ModoAdmin && c.ReabrirSeFechar && !System.Diagnostics.Debugger.IsAttached) {
                 QuiosqueService.IniciarGuardiao();
             } else {
                 QuiosqueService.AutorizarSaida(); // guardião antigo (se houver) não reabre
@@ -204,7 +207,6 @@ namespace GrafhoGameHub {
 
         public void ConfiguracoesAlteradas() {
             ConfiguracaoHub c = ViewModel.Configuracao;
-            _kioskKeyboardService.BloquearAtalhos = c.ModoAdmin && c.BloquearAtalhos;
             _ociosidade.Limite = TimeSpan.FromMinutes(Math.Max(1, c.MinutosParaOcioso));
         }
 

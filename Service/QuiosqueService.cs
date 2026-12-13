@@ -24,7 +24,7 @@ namespace GrafhoGameHub.Service {
 
         // Aplica (ou desfaz) tudo conforme a configuração.
         public static void Aplicar(ConfiguracaoHub c, ConfiguracaoService servico) {
-            bool travarGerenciador = c.ModoAdmin && c.BloquearGerenciadorTarefas;
+            bool travarGerenciador = c.ModoAdmin && c.BloquearGerenciadorTarefas && !Debugger.IsAttached;
 
             try {
                 if (travarGerenciador) {

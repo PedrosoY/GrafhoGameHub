@@ -36,7 +36,6 @@ namespace GrafhoGameHub.View {
             SenhaBox.Password = c.SenhaSaida;
 
             ModoAdminCheck.IsChecked = c.ModoAdmin;
-            BloquearAtalhosCheck.IsChecked = c.BloquearAtalhos;
             BloquearGerenciadorCheck.IsChecked = c.BloquearGerenciadorTarefas;
             ManterNaFrenteCheck.IsChecked = c.ManterNaFrente;
             ReabrirCheck.IsChecked = c.ReabrirSeFechar;
@@ -241,7 +240,6 @@ namespace GrafhoGameHub.View {
                 SenhaSaida = senha,
 
                 ModoAdmin = ModoAdminCheck.IsChecked == true,
-                BloquearAtalhos = BloquearAtalhosCheck.IsChecked == true,
                 BloquearGerenciadorTarefas = BloquearGerenciadorCheck.IsChecked == true,
                 ManterNaFrente = ManterNaFrenteCheck.IsChecked == true,
                 ReabrirSeFechar = ReabrirCheck.IsChecked == true,

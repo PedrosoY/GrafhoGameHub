@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<title>GRAFHO · 5 aberturas</title>
+<style>
+  :root { --ciano: #16c6f2; }
+  html, body { margin: 0; height: 100%; background: #05070a; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
+  #fundo { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 45%, #0b2633 0%, #05070a 60%); opacity: 0; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  #camera { position: fixed; inset: 0; display: grid; place-items: center; }
+  svg#logo { width: min(82vw, 1200px); overflow: visible; }
+  svg circle, svg .giro { transform-box: fill-box; transform-origin: center; }
+  #tudo { transform-box: view-box; transform-origin: 640px 125px; }
+  #espada { transform-box: fill-box; transform-origin: center; }
+  .lin { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
+  .txt { fill: var(--ciano); font-family: "Century Gothic", "Futura", "Avenir Next", "Segoe UI", sans-serif; font-weight: 300; }
+  #tGrafho { stroke: var(--ciano); stroke-width: 2.5; stroke-opacity: 0; stroke-dasharray: 2200; }
+  #risco { fill: none; stroke: var(--ciano); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; }
+  #rCorte { transform-box: fill-box; transform-origin: left center; }
+  #flash { position: fixed; inset: 0; background: #e8fbff; opacity: 0; pointer-events: none; }
+  #legenda { position: fixed; top: 18px; left: 22px; color: #6f8a96; font-size: 14px; letter-spacing: .04em; }
+  #legenda b { color: #dff6ff; font-weight: 600; font-size: 18px; display: block; margin-bottom: 2px; }
+  #barra { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center; padding: 16px; background: linear-gradient(transparent, #000d); }
+  button { background: #12181d; color: #cfe9f3; border: 1px solid #23313a; border-radius: 6px; padding: 10px 16px; font: 600 14px "Segoe UI", sans-serif; cursor: pointer; }
+  button:hover { border-color: var(--ciano); }
+  button.ativo { background: var(--ciano); color: #031014; border-color: var(--ciano); }
+</style>
+</head>
+<body>
+<div id="fundo"></div>
+<canvas id="cv"></canvas>
+<div id="camera"><svg id="logo" viewBox="-60 -90 1400 420"></svg></div>
+<div id="flash"></div>
+<div id="legenda"></div>
+<div id="barra">
+  <button data-v="1">1 · Traço</button>
+  <button data-v="2">2 · Encaixe</button>
+  <button data-v="3">3 · Constelação</button>
+  <button data-v="4">4 · Ignição</button>
+  <button data-v="5">5 · Corte</button>
+  <button id="repetir">↻ Repetir</button>
+  <button id="som">🔊 Som ligado</button>
+</div>
+
+<script>
+// =====================================================
+// LOGO (redesenhada em vetor a partir do PNG)
+// =====================================================
+const NOS = {
+  A: [92, 41, '#1aa9d8', 8],   B: [168, 89, '#1597c6', 8],   C: [203, 172, '#0b5d7d', 8.5],
+  D: [32, 205, '#0b5d7d', 8.5], E: [193, 68, '#20bfe9', 7.5], F: [212, 51, '#1290bd', 8.5],
+  G: [262, 8, '#22c4ec', 8],   H: [162, 32, '#22c4ec', 8],   I: [224, 103, '#22c4ec', 8]
+};
+const ESCUDO = [['A', 'D'], ['A', 'B'], ['A', 'C'], ['D', 'C'], ['B', 'C']];
+const PUNHO = [['H', 'F'], ['H', 'E'], ['F', 'I'], ['E', 'I']];
+const PONTA = [-4, 238];
+const EIXO = [0.757, -0.653]; // direção da lâmina (ponta -> cabo)
+
+const svg = document.getElementById('logo');
+const $ = s => svg.querySelector(s);
+const $$ = s => [...svg.querySelectorAll(s)];
+
+function linha(a, b, cor, cls) {
+  const [x1, y1] = NOS[a], [x2, y2] = NOS[b];
+  return `<line class="lin ${cls}" id="l${a}${b}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" pathLength="1" stroke="${cor}" stroke-width="4.5"/>`;
+}
+function no(n) {
+  const [x, y, cor, r] = NOS[n];
+  return `<circle class="no" id="n${n}" cx="${x}" cy="${y}" r="${r}" fill="${cor}"/>`;
+}
+
+function montar() {
+  const raios = Array.from({ length: 14 }, (_, i) => {
+    const a = i / 14 * Math.PI * 2;
+    return `<line x1="640" y1="125" x2="${640 + Math.cos(a) * 1100}" y2="${125 + Math.sin(a) * 1100}" stroke="url(#gRaio)" stroke-width="${i % 2 ? 6 : 14}"/>`;
+  }).join('');
+  const [cx0, cy0] = [PONTA[0] - EIXO[0] * 900, PONTA[1] - EIXO[1] * 900];
+  const [cx1, cy1] = [PONTA[0] + EIXO[0] * 1200, PONTA[1] + EIXO[1] * 1200];
+
+  svg.innerHTML = `
+  <defs>
+    <linearGradient id="gEsp" gradientUnits="userSpaceOnUse" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8">
+      <stop offset="0" stop-color="#0a5878"/><stop offset=".55" stop-color="#0e6f93"/><stop offset="1" stop-color="#22c4ec"/>
+    </linearGradient>
+    <radialGradient id="gOrbe"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#9ff0ff"/><stop offset="1" stop-color="#16c6f2" stop-opacity="0"/></radialGradient>
+    <linearGradient id="gRaio" gradientUnits="userSpaceOnUse" x1="640" y1="125" x2="1200" y2="125">
+      <stop offset="0" stop-color="#bff6ff"/><stop offset="1" stop-color="#16c6f2" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="gLaser" x1="0" x2="1"><stop offset="0" stop-color="#16c6f2" stop-opacity="0"/><stop offset=".8" stop-color="#bff6ff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <filter id="brilho" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <filter id="borrao" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="14"/></filter>
+    <clipPath id="clipTexto"><rect id="rCorte" x="280" y="-80" width="1060" height="400"/></clipPath>
+  </defs>
+
+  <g id="raios" class="giro" opacity="0">${raios}</g>
+  <circle id="orbe" cx="640" cy="125" r="60" fill="url(#gOrbe)" filter="url(#borrao)" opacity="0"/>
+  <line id="corte" class="lin" x1="${cx0}" y1="${cy0}" x2="${cx1}" y2="${cy1}" pathLength="1" stroke="#eaffff" stroke-width="10" filter="url(#brilho)" opacity="0"/>
+
+  <g id="tudo">
+    <g id="icone">
+      <g id="escudoLinhas">${ESCUDO.map(([a, b]) => linha(a, b, '#0d6788', 'esc')).join('')}</g>
+      <g id="espada">
+        <line class="lin" id="lamina" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8" pathLength="1" stroke="url(#gEsp)" stroke-width="4.5"/>
+        ${PUNHO.map(([a, b]) => linha(a, b, '#1a9fcd', 'pun')).join('')}
+        ${['E', 'F', 'G', 'H', 'I'].map(no).join('')}
+      </g>
+      <g id="escudoNos">${['A', 'B', 'C', 'D'].map(no).join('')}</g>
+    </g>
+    <g id="texto" clip-path="url(#clipTexto)">
+      <text id="gR" class="txt" x="300" y="185" textLength="965" lengthAdjust="spacingAndGlyphs" font-size="232" style="fill:#ff2f6e;mix-blend-mode:screen" opacity="0">GRAFHO</text>
+      <text id="gB" class="txt" x="300" y="185" textLength="965" lengthAdjust="spacingAndGlyphs" font-size="232" style="fill:#2f7dff;mix-blend-mode:screen" opacity="0">GRAFHO</text>
+      <text id="tGrafho" class="txt" x="300" y="185" textLength="965" lengthAdjust="spacingAndGlyphs" font-size="232">GRAFHO</text>
+      <path id="risco" d="M748,126 C820,98 905,93 1005,86 S1190,82 1290,132" pathLength="1"/>
+      <text id="tSub" class="txt" x="302" y="257" textLength="950" lengthAdjust="spacingAndGlyphs" font-size="50">GAME RESEARCH ACADEMY - FHO</text>
+    </g>
+    <rect id="laser" x="0" y="-70" width="90" height="360" fill="url(#gLaser)" opacity="0"/>
+  </g>`;
+}
+
+// =====================================================
+// FERRAMENTAS
+// =====================================================
+const anim = (el, kf, o) => el.animate(kf, Object.assign({ fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)' }, o));
+const camera = document.getElementById('camera');
+const flashEl = document.getElementById('flash');
+const fundo = document.getElementById('fundo');
+let timers = [];
+const depois = (ms, f) => timers.push(setTimeout(f, ms));
+
+function desenhar(el, delay, dur, easing = 'ease-in-out') {
+  return anim(el, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { delay, duration: dur, easing });
+}
+function pop(el, delay, dur = 450) {
+  return anim(el, [
+    { transform: 'scale(0)', opacity: 0 },
+    { transform: 'scale(1.8)', opacity: 1, offset: .55 },
+    { transform: 'scale(1)', opacity: 1 }
+  ], { delay, duration: dur });
+}
+function some(el, delay = 0) { return anim(el, [{ opacity: 0 }, { opacity: 0 }], { delay: 0, duration: 1 + delay }); }
+function flash(delay, forca = .9, dur = 650) {
+  anim(flashEl, [{ opacity: 0 }, { opacity: forca, offset: .08 }, { opacity: 0 }], { delay, duration: dur, easing: 'ease-out' });
+}
+function tremer(delay, forca = 14, dur = 520) {
+  const k = [0, -1, .8, -.6, .45, -.3, .15, 0].map((f, i) => ({ transform: `translate(${f * forca * (i % 2 ? 1 : -.6)}px, ${f * forca}px)` }));
+  anim(camera, k, { delay, duration: dur, easing: 'linear', fill: 'none' });
+}
+function onda(x, y, delay, escala = 28, cor = '#9feaff', dur = 900) {
+  const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 10);
+  c.setAttribute('fill', 'none'); c.setAttribute('stroke', cor); c.setAttribute('stroke-width', 3);
+  c.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.appendChild(c);
+  anim(c, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(.3)', opacity: 1, offset: .05 }, { transform: `scale(${escala})`, opacity: 0 }], { delay, duration: dur, easing: 'cubic-bezier(.1,.7,.3,1)' });
+}
+function brilharNo(n, delay) {
+  anim($('#n' + n), [{ fill: '#ffffff', transform: 'scale(2.2)' }, { fill: NOS[n][2], transform: 'scale(1)' }], { delay, duration: 700, fill: 'none' });
+}
+function revelarTexto(delay, dur = 800) {
+  anim($('#rCorte'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { delay, duration: dur, easing: 'cubic-bezier(.6,0,.2,1)' });
+  anim($('#laser'), [
+    { transform: 'translateX(220px)', opacity: 0 },
+    { transform: 'translateX(260px)', opacity: 1, offset: .05 },
+    { transform: 'translateX(1290px)', opacity: 1, offset: .92 },
+    { transform: 'translateX(1320px)', opacity: 0 }
+  ], { delay, duration: dur, easing: 'cubic-bezier(.6,0,.2,1)' });
+}
+
+// =====================================================
+// PARTÍCULAS (canvas por cima)
+// =====================================================
+const cv = document.getElementById('cv'), cx = cv.getContext('2d');
+let P = [], estrelas = [], modoEstrelas = false, inicioEstrelas = 0, W = 0, H = 0;
+function ajustar() {
+  const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
+  cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
+}
+addEventListener('resize', ajustar); ajustar();
+
+function tela(x, y) {
+  const p = svg.createSVGPoint(); p.x = x; p.y = y;
+  const r = p.matrixTransform(svg.getScreenCTM());
+  return [r.x, r.y];
+}
+function faiscas(x, y, n = 40, vel = 8, cor = '170,240,255') {
+  const [sx, sy] = tela(x, y);
+  for (let i = 0; i < n; i++) {
+    const a = Math.random() * Math.PI * 2, v = vel * (.25 + Math.random());
+    P.push({ x: sx, y: sy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vida: 1, dec: .012 + Math.random() * .022, tam: 1 + Math.random() * 2.4, cor });
+  }
+}
+function iniciarEstrelas() {
+  estrelas = Array.from({ length: 420 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() }));
+  modoEstrelas = true; inicioEstrelas = performance.now();
+}
+let ultimo = performance.now();
+function quadro(agora) {
+  const dt = Math.min(50, agora - ultimo); ultimo = agora;
+  cx.clearRect(0, 0, W, H);
+  cx.globalCompositeOperation = 'lighter';
+
+  if (modoEstrelas) {
+    const t = agora - inicioEstrelas;
+    const vel = (.02 + 1.4 * Math.exp(-t / 850)) * dt / 1000;
+    const f = Math.min(W, H) * .5;
+    for (const s of estrelas) {
+      const z0 = s.z; s.z -= vel;
+      if (s.z < .03) { s.z = 1; s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; continue; }
+      const px = W / 2 + s.x * f / s.z, py = H / 2 + s.y * f / s.z;
+      const qx = W / 2 + s.x * f / z0, qy = H / 2 + s.y * f / z0;
+      const a = Math.min(1, (1 - s.z) * 1.3);
+      cx.strokeStyle = `rgba(120,215,255,${a})`; cx.lineWidth = (1 - s.z) * 2.4 + .3;
+      cx.beginPath(); cx.moveTo(qx, qy); cx.lineTo(px + .1, py); cx.stroke();
+    }
+  }
+
+  for (const p of P) {
+    p.x += p.vx; p.y += p.vy; p.vx *= .955; p.vy = p.vy * .955 + .06; p.vida -= p.dec;
+    cx.strokeStyle = `rgba(${p.cor},${Math.max(0, p.vida)})`; cx.lineWidth = p.tam;
+    cx.beginPath(); cx.moveTo(p.x - p.vx * 2.5, p.y - p.vy * 2.5); cx.lineTo(p.x, p.y); cx.stroke();
+  }
+  P = P.filter(p => p.vida > 0);
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+
+// =====================================================
+// SOM (sintetizado, sem arquivos)
+// =====================================================
+let ac = null, mestre = null, somLigado = true, reverb = null;
+function prepararSom() {
+  if (!ac) {
+    ac = new AudioContext();
+    reverb = ac.createConvolver();
+    const len = ac.sampleRate * 2.6, b = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+    reverb.buffer = b;
+    const molhado = ac.createGain(); molhado.gain.value = .35;
+    reverb.connect(molhado).connect(ac.destination);
+  }
+  if (mestre) { mestre.gain.setTargetAtTime(0, ac.currentTime, .05); }
+  mestre = ac.createGain(); mestre.gain.value = somLigado ? .8 : 0;
+  mestre.connect(ac.destination); mestre.connect(reverb);
+}
+const T = t => ac.currentTime + t;
+function env(g, t, ataque, vol, dur) {
+  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + ataque)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
+}
+function boom(t, f = 52, dur = 1.8, vol = .9) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(f * 2.6, T(t)); o.frequency.exponentialRampToValueAtTime(f, T(t + .22));
+  env(g, t, .01, vol, dur); o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
+}
+function ruido(t, dur, f1, f2, vol = .4, q = 1.2) {
+  const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  n.buffer = b; const fl = ac.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = q;
+  fl.frequency.setValueAtTime(f1, T(t)); fl.frequency.exponentialRampToValueAtTime(f2, T(t + dur));
+  const g = ac.createGain(); env(g, t, dur * .5, vol, dur);
+  n.connect(fl).connect(g).connect(mestre); n.start(T(t));
+}
+function nota(t, f, dur = 1.5, vol = .15, tipo = 'triangle', ataque = .01) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = tipo; o.frequency.value = f;
+  env(g, t, ataque, vol, dur); o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
+}
+function acorde(t, fs, dur = 3, vol = .08, tipo = 'sawtooth', ataque = .6) {
+  for (const f of fs) {
+    const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
+    o.type = tipo; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 14;
+    lp.type = 'lowpass'; lp.frequency.value = 1400;
+    env(g, t, ataque, vol, dur); o.connect(lp).connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
+  }
+}
+function metal(t, vol = .25) { [1870, 2790, 4210, 5600].forEach((f, i) => nota(t, f, 1.6 - i * .25, vol / (i + 1), 'sine', .002)); }
+function subida(t, dur) {
+  const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
+  o.type = 'sawtooth'; o.frequency.setValueAtTime(60, T(t)); o.frequency.exponentialRampToValueAtTime(700, T(t + dur));
+  lp.type = 'lowpass'; lp.frequency.setValueAtTime(200, T(t)); lp.frequency.exponentialRampToValueAtTime(5000, T(t + dur));
+  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(.18, T(t + dur)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur + .05));
+  o.connect(lp).connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
+}
+
+// =====================================================
+// 1 · TRAÇO — a logo se desenha como uma constelação
+// =====================================================
+function v1() {
+  // linhas na ordem em que "a mão" desenharia
+  desenhar($('#lamina'), 200, 900, 'cubic-bezier(.5,0,.3,1)');
+  const seq = [['#lAD', 700], ['#lAB', 900], ['#lAC', 1050], ['#lDC', 1200], ['#lBC', 1350], ['#lHF', 1050], ['#lHE', 1150], ['#lFI', 1250], ['#lEI', 1350]];
+  seq.forEach(([s, d]) => desenhar($(s), d, 520));
+  const nos = { D: 300, B: 600, E: 820, F: 900, G: 1050, A: 1150, H: 1250, C: 1550, I: 1650 };
+  Object.entries(nos).forEach(([n, d]) => pop($('#n' + n), d));
+
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 0 #16c6f2)' }, { filter: 'drop-shadow(0 0 22px #16c6f2)', offset: .3 }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: 1950, duration: 1300, fill: 'none' });
+
+  const t = $('#tGrafho');
+  anim(t, [{ strokeDashoffset: 2200, strokeOpacity: 1, fillOpacity: 0 }, { strokeDashoffset: 0, strokeOpacity: 1, fillOpacity: 0 }], { delay: 1900, duration: 1500, easing: 'ease-in-out' });
+  anim(t, [{ fillOpacity: 0, strokeOpacity: 1 }, { fillOpacity: 1, strokeOpacity: 0 }], { delay: 3300, duration: 600 });
+  desenhar($('#risco'), 3500, 600, 'cubic-bezier(.6,0,.2,1)');
+  anim($('#tSub'), [{ opacity: 0, transform: 'translateY(16px)', letterSpacing: '12px' }, { opacity: 1, transform: 'none', letterSpacing: '0px' }], { delay: 3800, duration: 900 });
+
+  if (ac) {
+    Object.values(nos).sort((a, b) => a - b).forEach((d, i) => nota(d / 1000, [392, 440, 494, 587, 659, 740, 784, 880, 988][i], 1.2, .1, 'triangle'));
+    acorde(1.9, [196, 247, 294, 392], 3.5, .05);
+    boom(3.3, 48, 2, .5); nota(3.35, 1175, 2.4, .08, 'sine');
+  }
+}
+
+// =====================================================
+// 2 · ENCAIXE — o escudo se monta e a espada balança e trava
+// =====================================================
+function v2() {
+  ESCUDO.forEach(([a, b], i) => desenhar($('#l' + a + b), 150 + i * 90, 450));
+  ['A', 'D', 'B', 'C'].forEach((n, i) => pop($('#n' + n), 250 + i * 110));
+
+  const [ux, uy] = EIXO, p = d => `translate(${ux * d}px, ${uy * d}px)`;
+  anim($('#espada'), [
+    { transform: `${p(520)} rotate(-50deg)`, opacity: 0, easing: 'ease-out' },
+    { transform: `${p(300)} rotate(28deg)`, opacity: 1, offset: .16, easing: 'ease-in-out' },
+    { transform: `${p(250)} rotate(-17deg)`, offset: .34, easing: 'ease-in-out' },
+    { transform: `${p(220)} rotate(10deg)`, offset: .5, easing: 'ease-in-out' },
+    { transform: `${p(205)} rotate(-5deg)`, offset: .63, easing: 'ease-in-out' },
+    { transform: `${p(198)} rotate(0deg)`, offset: .74, easing: 'cubic-bezier(.75,0,1,.7)' },
+    { transform: `${p(-14)} rotate(0deg)`, offset: .88, easing: 'ease-out' },
+    { transform: `${p(5)} rotate(0deg)`, offset: .94, easing: 'ease-in-out' },
+    { transform: `${p(0)} rotate(0deg)`, opacity: 1 }
+  ], { delay: 600, duration: 2700, easing: 'linear' });
+
+  const impacto = 600 + .88 * 2700;
+  flash(impacto, .55, 500); tremer(impacto, 16);
+  ['B', 'D'].forEach(n => brilharNo(n, impacto));
+  onda(NOS.B[0], NOS.B[1], impacto, 22); onda(NOS.D[0], NOS.D[1], impacto + 60, 30);
+  depois(impacto, () => { faiscas(NOS.B[0], NOS.B[1], 45, 9); faiscas(NOS.D[0], NOS.D[1], 35, 7); });
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 26px #16c6f2)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: impacto, duration: 1200, fill: 'none' });
+
+  revelarTexto(impacto + 250, 900);
+  desenhar($('#risco'), impacto + 1000, 500);
+  some($('#risco'), impacto + 1000);
+
+  if (ac) {
+    nota(.15, 330, .6, .08); nota(.4, 392, .6, .08); nota(.6, 494, .8, .08);
+    ruido(1.0, .45, 600, 2400, .25); ruido(1.5, .4, 2400, 700, .2); ruido(1.95, .35, 700, 2000, .15);
+    ruido(2.6, .4, 400, 3000, .25, 2);
+    const s = impacto / 1000; boom(s, 46, 2.2, 1); metal(s, .3); acorde(s + .05, [147, 220, 294, 370], 3.5, .05);
+    ruido(s + .3, .9, 1200, 6000, .12, 4);
+  }
+}
+
+// =====================================================
+// 3 · CONSTELAÇÃO — viagem pelas estrelas, os pontos chegam do fundo
+// =====================================================
+function v3() {
+  iniciarEstrelas();
+  anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 2500 });
+  anim($('#tudo'), [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 5200, easing: 'cubic-bezier(.15,.6,.25,1)' });
+
+  const ordem = ['G', 'D', 'A', 'C', 'B', 'F', 'H', 'E', 'I'];
+  ordem.forEach((n, i) => {
+    const rx = (Math.random() - .5) * 900, ry = (Math.random() - .5) * 500;
+    anim($('#n' + n), [
+      { transform: `translate(${rx}px, ${ry}px) scale(7)`, opacity: 0, filter: 'blur(6px)' },
+      { opacity: .9, offset: .3 },
+      { transform: 'translate(0,0) scale(1)', opacity: 1, filter: 'blur(0px)' }
+    ], { delay: 700 + i * 170, duration: 1400, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  });
+
+  const linhas = ['#lamina', ...ESCUDO.map(([a, b]) => `#l${a}${b}`), ...PUNHO.map(([a, b]) => `#l${a}${b}`)];
+  linhas.forEach((s, i) => {
+    desenhar($(s), 2300 + i * 70, 650);
+    anim($(s), [{ filter: 'drop-shadow(0 0 8px #bff6ff)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: 2300 + i * 70, duration: 1200, fill: 'none' });
+  });
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 0 #16c6f2)' }, { filter: 'drop-shadow(0 0 30px #16c6f2)', offset: .25 }, { filter: 'drop-shadow(0 0 4px #16c6f2)' }], { delay: 3200, duration: 2200 });
+
+  anim($('#tGrafho'), [{ opacity: 0, transform: 'scaleX(1.25)', filter: 'blur(10px)' }, { opacity: 1, transform: 'scaleX(1)', filter: 'blur(0)' }], { delay: 3500, duration: 1800, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  $('#tGrafho').style.transformBox = 'fill-box'; $('#tGrafho').style.transformOrigin = 'center';
+  some($('#risco'), 4400); desenhar($('#risco'), 4400, 700);
+  anim($('#tSub'), [{ opacity: 0, letterSpacing: '18px' }, { opacity: 1, letterSpacing: '0px' }], { delay: 4500, duration: 1400 });
+
+  if (ac) {
+    acorde(0, [55, 82.4, 110], 6.5, .09, 'sawtooth', 2.5);
+    ruido(0, 2.4, 300, 90, .25, .7);
+    ordem.forEach((_, i) => nota(.7 + i * .17 + 1.1, [880, 988, 1175, 1319, 1480, 1760, 1976, 2349, 2637][i], 2.2, .045, 'sine'));
+    boom(3.3, 41, 3, .7); acorde(3.3, [220, 277, 330, 440, 554], 4, .045, 'triangle', .9);
+  }
+  depois(6500, () => { modoEstrelas = false; });
+}
+
+// =====================================================
+// 4 · IGNIÇÃO — energia se acumula no centro e explode na logo
+// =====================================================
+function v4() {
+  const tudo = $('#tudo');
+  anim(tudo, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(0)', opacity: 0 }], { duration: 1850 });
+  anim($('#orbe'), [
+    { transform: 'scale(0)', opacity: 0 },
+    { transform: 'scale(.6)', opacity: .8, offset: .25 },
+    { transform: 'scale(.5)', opacity: .9, offset: .4 },
+    { transform: 'scale(1.1)', opacity: 1, offset: .62 },
+    { transform: 'scale(.9)', opacity: 1, offset: .72 },
+    { transform: 'scale(1.6)', opacity: 1, offset: .88 },
+    { transform: 'scale(.15)', opacity: 1, offset: .97 },
+    { transform: 'scale(14)', opacity: 0 }
+  ], { duration: 2400, easing: 'ease-in-out' });
+  anim(fundo, [{ opacity: 0 }, { opacity: .7, offset: .7 }, { opacity: .35 }], { duration: 3500 });
+
+  const estouro = 1850;
+  flash(estouro, .95, 800); tremer(estouro, 20, 650);
+  onda(640, 125, estouro, 70, '#bff6ff', 1100); onda(640, 125, estouro + 120, 50, '#16c6f2', 1300);
+  anim($('#raios'), [{ opacity: 0, transform: 'rotate(0deg) scale(.4)' }, { opacity: .9, transform: 'rotate(8deg) scale(1)', offset: .12 }, { opacity: 0, transform: 'rotate(30deg) scale(1.15)' }], { delay: estouro - 80, duration: 1700, easing: 'ease-out' });
+  depois(estouro, () => faiscas(640, 125, 140, 15));
+  anim(tudo, [
+    { transform: 'scale(.2)', opacity: 0, filter: 'brightness(4)' },
+    { transform: 'scale(1.1)', opacity: 1, filter: 'brightness(3)', offset: .35 },
+    { transform: 'scale(.98)', filter: 'brightness(1.4)', offset: .6 },
+    { transform: 'scale(1)', opacity: 1, filter: 'brightness(1)' }
+  ], { delay: estouro, duration: 1500 });
+  anim($('#tSub'), [{ opacity: 0, letterSpacing: '30px' }, { opacity: 1, letterSpacing: '0px' }], { delay: estouro + 600, duration: 1300 });
+
+  if (ac) {
+    subida(0, 1.7); ruido(0, 1.75, 200, 4000, .2, .8);
+    ruido(1.55, .3, 3000, 150, .3, 1);
+    const s = estouro / 1000; boom(s, 38, 3, 1); boom(s + .02, 80, 1, .4); ruido(s, 1.4, 5000, 300, .35, .5);
+    acorde(s, [196, 294, 392, 494, 587], 4.5, .05, 'sawtooth', .05); nota(s + .1, 1568, 3, .06, 'sine');
+  }
+}
+
+// =====================================================
+// 5 · CORTE — um golpe de espada corta a tela e acende a logo
+// =====================================================
+function v5() {
+  const golpe = 450;
+  const c = $('#corte');
+  anim(c, [{ opacity: 1, strokeDashoffset: 1, strokeWidth: 14 }, { opacity: 1, strokeDashoffset: 0, strokeWidth: 14 }], { delay: golpe, duration: 200, easing: 'cubic-bezier(.7,0,.9,.5)' });
+  anim(c, [{ opacity: 1, strokeWidth: 14 }, { opacity: 0, strokeWidth: 1 }], { delay: golpe + 230, duration: 700, easing: 'ease-in' });
+  depois(golpe, () => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, fill: 'none' }));
+  some(c, golpe);
+
+  flash(golpe + 120, .35, 300); tremer(golpe + 120, 18, 450);
+  depois(golpe + 90, () => faiscas(NOS.D[0], NOS.D[1], 40, 10));
+  depois(golpe + 140, () => faiscas(NOS.B[0], NOS.B[1], 50, 11));
+  depois(golpe + 190, () => faiscas(NOS.G[0], NOS.G[1], 30, 8));
+
+  anim($('#espada'), [{ opacity: 0, filter: 'brightness(5)' }, { opacity: 1, filter: 'brightness(5)', offset: .1 }, { opacity: 1, filter: 'brightness(1)' }], { delay: golpe + 150, duration: 900 });
+  ['D', 'B'].forEach((n, i) => pop($('#n' + n), golpe + 120 + i * 50, 400));
+  // o escudo "nasce" dos pontos que o golpe tocou
+  [['#lAD', 0], ['#lDC', 60], ['#lAB', 140], ['#lBC', 200], ['#lAC', 280]].forEach(([s, d]) => desenhar($(s), golpe + 400 + d, 380, 'cubic-bezier(.3,0,.2,1)'));
+  pop($('#nA'), golpe + 600); pop($('#nC'), golpe + 700);
+
+  const t0 = golpe + 1050;
+  revelarTexto(t0, 500);
+  const jitter = [0, -9, 7, -14, 4, 11, -5, 3, -2, 0];
+  anim($('#gR'), jitter.map((x, i) => ({ transform: `translate(${x}px, ${i % 3 ? 2 : -3}px)`, opacity: i < 9 ? .9 : 0 })), { delay: t0, duration: 900, easing: 'steps(1)', fill: 'forwards' });
+  anim($('#gB'), jitter.map((x, i) => ({ transform: `translate(${-x}px, ${i % 2 ? -2 : 3}px)`, opacity: i < 9 ? .9 : 0 })), { delay: t0, duration: 900, easing: 'steps(1)', fill: 'forwards' });
+  anim($('#tGrafho'), [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: .4, offset: .35 }, { opacity: 1, offset: .5 }, { opacity: .7, offset: .7 }, { opacity: 1 }], { delay: t0, duration: 900, easing: 'steps(1)' });
+  desenhar($('#risco'), t0 + 700, 450, 'cubic-bezier(.7,0,.2,1)'); some($('#risco'), t0 + 700);
+  anim($('#tSub'), [{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { delay: t0 + 900, duration: 600 });
+
+  if (ac) {
+    const s = golpe / 1000;
+    ruido(s - .12, .32, 900, 9000, .5, 1.5); metal(s + .12, .35); boom(s + .12, 50, 2, .9);
+    ruido(s + .5, .5, 300, 1500, .12, 2);
+    for (let i = 0; i < 7; i++) nota(t0 / 1000 + i * .11, 300 + Math.random() * 900, .06, .05, 'square');
+    acorde(t0 / 1000 + .9, [165, 247, 330, 415], 3, .05, 'sawtooth', .08); boom(t0 / 1000 + .9, 55, 1.5, .5);
+  }
+}
+
+// =====================================================
+// CONTROLE
+// =====================================================
+const VERSOES = {
+  1: [v1, 'Traço', 'A logo se desenha linha por linha, os pontos acendem e o nome é escrito.'],
+  2: [v2, 'Encaixe', 'O escudo se monta, a espada entra balançando e trava com impacto.'],
+  3: [v3, 'Constelação', 'Viagem pelas estrelas (estilo PS2); os pontos chegam do fundo e se ligam.'],
+  4: [v4, 'Ignição', 'Energia acumula no centro e explode na logo (estilo Xbox).'],
+  5: [v5, 'Corte', 'Um golpe de espada corta a tela, acende a logo e o nome entra com glitch.']
+};
+let atual = 1;
+function rodar(v) {
+  atual = v;
+  timers.forEach(clearTimeout); timers = [];
+  document.getAnimations().forEach(a => a.cancel());
+  P = []; modoEstrelas = false; fundo.style.opacity = 0;
+  montar();
+  try { prepararSom(); } catch { ac = null; }
+  const [f, nome, desc] = VERSOES[v];
+  document.getElementById('legenda').innerHTML = `<b>${v} · ${nome}</b>${desc}`;
+  document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('ativo', +b.dataset.v === v));
+  // pequena pausa no preto antes de começar
+  const g = $('#tudo');
+  f();
+}
+document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => rodar(+b.dataset.v));
+document.getElementById('repetir').onclick = () => rodar(atual);
+document.getElementById('som').onclick = e => {
+  somLigado = !somLigado;
+  e.target.textContent = somLigado ? '🔊 Som ligado' : '🔇 Sem som';
+  if (mestre) mestre.gain.value = somLigado ? .8 : 0;
+};
+addEventListener('keydown', e => { if (VERSOES[e.key]) rodar(+e.key); if (e.key === ' ') rodar(atual); });
+montar();
+document.getElementById('legenda').innerHTML = '<b>Escolha uma abertura</b>Clique numa versão abaixo (ou aperte 1 a 5). Espaço repete.';
+</script>
+</body>
+</html>
