@@ -1,0 +1,10 @@
+bin/
+obj/
+.vs/
+*.user
+Releases/
+publish/
+# segredos: nunca no repositório
+segredos.json
+conta-servico.json
+*.pfx
