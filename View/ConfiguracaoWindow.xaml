@@ -197,6 +197,35 @@
                     </StackPanel>
                 </Border>
 
+                <!-- ===== ABERTURA ===== -->
+                <Border Margin="0,22,0,0" Padding="0,18,0,0" BorderBrush="{StaticResource Linha}" BorderThickness="0,1,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Abertura" Style="{StaticResource TituloSecao}" />
+                        <WrapPanel>
+                            <RadioButton x:Name="AberturaOpcao0" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="Sorteada" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao1" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="1 · Traço" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao2" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="2 · Encaixe" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao3" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="3 · Constelação" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao4" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="4 · Ignição" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao5" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="5 · Corte" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao6" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="6 · Lâmina" Margin="0,0,6,6" />
+                        </WrapPanel>
+                        <Grid Margin="0,8,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <CheckBox x:Name="SomAberturaCheck" Style="{StaticResource Caixinha}" Content="Som na abertura" />
+                                <TextBlock Foreground="{StaticResource TextoSuave}" FontSize="13" TextWrapping="Wrap"
+                                           Text="Sorteada: cada vez que o hub abre toca uma diferente (nunca repete a anterior). Clique ou tecla pula." />
+                            </StackPanel>
+                            <Button Grid.Column="1" Style="{StaticResource BotaoSecundario}" Height="44" FontSize="15" VerticalAlignment="Center"
+                                    Content="ASSISTIR" Click="AssistirAbertura_Click" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
                 <!-- ===== VERSÃO ===== -->
                 <Border Margin="0,22,0,6" Padding="0,18,0,0" BorderBrush="{StaticResource Linha}" BorderThickness="0,1,0,0">
                     <Grid>

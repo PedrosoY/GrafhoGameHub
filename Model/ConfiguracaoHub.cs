@@ -17,6 +17,11 @@ namespace GrafhoGameHub.Model {
         public int MinutosParaOcioso { get; set; } = 5;
         public bool SugerirAvaliacao { get; set; } = true;          // tela de avaliar depois de cada jogo
 
+        // ===== ABERTURA =====
+        public int Abertura { get; set; }                           // 0 = sorteada, 1..6 = fixa
+        public bool SomAbertura { get; set; } = true;
+        public int UltimaAbertura { get; set; }                     // para o sorteio não repetir
+
         // ===== DADOS PARA OS DEVS =====
         public bool EnviarDados { get; set; } = true;
         public bool TesteAB { get; set; } = true;

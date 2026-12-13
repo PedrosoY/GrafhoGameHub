@@ -545,6 +545,9 @@
             </StackPanel>
         </Grid>
 
+        <!-- Abertura animada (página HTML com som); por cima de tudo -->
+        <Wpf:WebView2 x:Name="AberturaWeb" Grid.ColumnSpan="2" Panel.ZIndex="11" Visibility="Collapsed" DefaultBackgroundColor="#05070A" />
+
         <!-- ================================================== -->
         <!-- TELA DE ABERTURA                                   -->
         <!-- ================================================== -->

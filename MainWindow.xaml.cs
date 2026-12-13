@@ -51,6 +51,7 @@ namespace GrafhoGameHub {
 
         private async void MainWindow_Loaded(object sender, RoutedEventArgs e) {
             AtivarTelaCheia();
+            DarFocoAoHub(); // quiosque abre na frente de tudo
 
             MainViewModel vm = ViewModel;
             ConfiguracaoHub config = vm.Configuracao;
@@ -68,9 +69,13 @@ namespace GrafhoGameHub {
 
             // A abertura toca enquanto o navegador interno carrega.
             GameWebView.Visibility = Visibility.Hidden;
-            Task animacao = Animacoes.Abertura(Abertura, LetrasAbertura, PontoAbertura, FaixaAbertura, TextoAbertura);
+            // Abertura sorteada (página animada com som). Sem WebView2,
+            // cai na abertura simples desenhada pelo próprio WPF.
             Task navegador = IniciarWebViewAsync();
-            await Task.WhenAll(animacao, navegador);
+            if (!await TocarAberturaAsync(EscolherAbertura())) {
+                await Animacoes.Abertura(Abertura, LetrasAbertura, PontoAbertura, FaixaAbertura, TextoAbertura);
+            }
+            await navegador;
 
             vm.PropertyChanged += ViewModel_PropertyChanged;
             vm.SolicitarTelaAvaliacao += AbrirTelaAvaliacao;
@@ -87,7 +92,7 @@ namespace GrafhoGameHub {
 
             // Ociosidade: vitrine + manutenção.
             _ociosidade.Limite = TimeSpan.FromMinutes(Math.Max(1, config.MinutosParaOcioso));
-            _ociosidade.Pausado = () => vm.JogoEmExecucao || OwnedWindows.Count > 0 || _atualizando;
+            _ociosidade.Pausado = () => vm.JogoEmExecucao || OwnedWindows.Count > 0 || _atualizando || _tocandoAbertura;
             _ociosidade.EntrouOcioso += EntrarModoOcioso;
             _ociosidade.SaiuOcioso += SairModoOcioso;
             _ociosidade.Iniciar();
@@ -119,10 +124,7 @@ namespace GrafhoGameHub {
             try {
                 // Dados do navegador fora da pasta do programa
                 // (a pasta do programa é trocada a cada atualização).
-                GameWebView.CreationProperties = new CoreWebView2CreationProperties {
-                    UserDataFolder = Path.Combine(SegredosService.PastaDados, "WebView2"),
-                    AdditionalBrowserArguments = ArgumentosProxyNavegador()
-                };
+                GameWebView.CreationProperties = PropriedadesNavegador();
 
                 await GameWebView.EnsureCoreWebView2Async();
 
@@ -153,6 +155,98 @@ namespace GrafhoGameHub {
                 SemNavegador.Visibility = Visibility.Visible;
                 TelemetriaService.Registrar("Erro", "WebView2 indisponivel", detalhes: ex.GetBaseException().Message);
             }
+        }
+
+        // As duas WebView2 (página do jogo e abertura) precisam das MESMAS opções.
+        private CoreWebView2CreationProperties PropriedadesNavegador() {
+            return new CoreWebView2CreationProperties {
+                UserDataFolder = Path.Combine(SegredosService.PastaDados, "WebView2"),
+                AdditionalBrowserArguments = ("--autoplay-policy=no-user-gesture-required " + ArgumentosProxyNavegador()).Trim()
+            };
+        }
+
+        // =====================================================
+        // ABERTURA ANIMADA (Abertura\aberturas.html)
+        // =====================================================
+
+        public const int QuantidadeAberturas = 6;
+        private bool _tocandoAbertura;
+
+        // Fixa (configurada) ou sorteada sem repetir a última.
+        private int EscolherAbertura() {
+            ConfiguracaoService servico = new ConfiguracaoService();
+            ConfiguracaoHub c = servico.Carregar();
+
+            if (c.Abertura is >= 1 and <= QuantidadeAberturas) {
+                return c.Abertura;
+            }
+
+            int v;
+            do {
+                v = Random.Shared.Next(1, QuantidadeAberturas + 1);
+            } while (v == c.UltimaAbertura);
+
+            c.UltimaAbertura = v;
+            try { servico.Salvar(c); } catch { }
+            return v;
+        }
+
+        // Toca a abertura por cima de tudo; volta quando acabar (ou pularem).
+        public async Task<bool> TocarAberturaAsync(int versao) {
+            string arquivo = Path.Combine(AppContext.BaseDirectory, "Abertura", "aberturas.html");
+
+            if (!File.Exists(arquivo) || _tocandoAbertura) {
+                return false;
+            }
+
+            _tocandoAbertura = true;
+            bool som = ViewModel.Configuracao.SomAbertura;
+
+            try {
+                if (AberturaWeb.CoreWebView2 == null) {
+                    AberturaWeb.CreationProperties = PropriedadesNavegador();
+                }
+
+                AberturaWeb.Visibility = Visibility.Visible;
+                await AberturaWeb.EnsureCoreWebView2Async();
+
+                CoreWebView2 web = AberturaWeb.CoreWebView2;
+                web.Settings.AreDefaultContextMenusEnabled = false;
+                web.Settings.AreDevToolsEnabled = false;
+                web.Settings.IsStatusBarEnabled = false;
+
+                TaskCompletionSource fim = new TaskCompletionSource();
+                void AoReceber(object? s, CoreWebView2WebMessageReceivedEventArgs a) => fim.TrySetResult();
+                web.WebMessageReceived += AoReceber;
+
+                web.Navigate($"{new Uri(arquivo).AbsoluteUri}?hub=1&v={versao}&som={(som ? 1 : 0)}");
+                AberturaWeb.Focus();
+
+                await Task.WhenAny(fim.Task, Task.Delay(TimeSpan.FromSeconds(14)));
+
+                web.WebMessageReceived -= AoReceber;
+                web.Navigate("about:blank"); // para o som
+                TelemetriaService.Registrar("Sistema", "Abertura exibida", detalhes: versao.ToString());
+                return true;
+            } catch (Exception ex) {
+                TelemetriaService.Registrar("Erro", "Abertura animada falhou", detalhes: ex.GetBaseException().Message);
+                return false;
+            } finally {
+                AberturaWeb.Visibility = Visibility.Collapsed;
+                _tocandoAbertura = false;
+            }
+        }
+
+        // Botão "Assistir" das configurações.
+        public async Task MostrarAberturaAsync(int versao) {
+            if (versao < 1 || versao > QuantidadeAberturas) {
+                versao = Random.Shared.Next(1, QuantidadeAberturas + 1);
+            }
+
+            MostrarWebView(false);
+            await TocarAberturaAsync(versao);
+            MostrarWebView(true);
+            DarFocoAoHub();
         }
 
         private string? ArgumentosProxyNavegador() {

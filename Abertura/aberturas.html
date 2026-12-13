@@ -32,6 +32,7 @@
 <canvas id="cv"></canvas>
 <div id="camera"><svg id="logo" viewBox="-60 -90 1400 420"></svg></div>
 <div id="flash"></div>
+<div id="saida" style="position:fixed;inset:0;background:#111214;opacity:0;pointer-events:none"></div>
 <div id="legenda"></div>
 <div id="barra">
   <button data-v="1">1 · Traço</button>
@@ -89,6 +90,9 @@ function montar() {
       <stop offset="0" stop-color="#bff6ff"/><stop offset="1" stop-color="#16c6f2" stop-opacity="0"/>
     </linearGradient>
     <linearGradient id="gLaser" x1="0" x2="1"><stop offset="0" stop-color="#16c6f2" stop-opacity="0"/><stop offset=".8" stop-color="#bff6ff"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <linearGradient id="gRastro" gradientUnits="userSpaceOnUse" x1="-60" y1="0" x2="320" y2="0">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#7fe6ff"/>
+    </linearGradient>
     <filter id="brilho" x="-50%" y="-50%" width="200%" height="200%">
       <feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
     </filter>
@@ -241,18 +245,24 @@ function prepararSom() {
     const len = ac.sampleRate * 2.6, b = ac.createBuffer(2, len, ac.sampleRate);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
     reverb.buffer = b;
-    const molhado = ac.createGain(); molhado.gain.value = .35;
+    const molhado = ac.createGain(); molhado.gain.value = .45;
     reverb.connect(molhado).connect(ac.destination);
   }
   if (mestre) { mestre.gain.setTargetAtTime(0, ac.currentTime, .05); }
-  mestre = ac.createGain(); mestre.gain.value = somLigado ? .8 : 0;
-  mestre.connect(ac.destination); mestre.connect(reverb);
+  mestre = ac.createGain(); mestre.gain.value = somLigado ? .9 : 0;
+  if (!ac.__comp) {
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .25;
+    comp.connect(ac.destination); ac.__comp = comp;
+  }
+  mestre.connect(ac.__comp); mestre.connect(reverb);
 }
 const T = t => ac.currentTime + t;
 function env(g, t, ataque, vol, dur) {
   g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + ataque)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
 }
 function boom(t, f = 52, dur = 1.8, vol = .9) {
+  taiko(t, vol * .6, f * 1.2);
   const o = ac.createOscillator(), g = ac.createGain();
   o.frequency.setValueAtTime(f * 2.6, T(t)); o.frequency.exponentialRampToValueAtTime(f, T(t + .22));
   env(g, t, .01, vol, dur); o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
@@ -277,7 +287,78 @@ function acorde(t, fs, dur = 3, vol = .08, tipo = 'sawtooth', ataque = .6) {
     env(g, t, ataque, vol, dur); o.connect(lp).connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
   }
 }
-function metal(t, vol = .25) { [1870, 2790, 4210, 5600].forEach((f, i) => nota(t, f, 1.6 - i * .25, vol / (i + 1), 'sine', .002)); }
+function metal(t, vol = .25) { clang(t, 640, vol * 2.2); }
+
+// ===== SONS ÉPICOS =====
+function painel(pan) { const p = ac.createStereoPanner(); p.pan.value = pan; return p; }
+function ruidoBuf(dur) {
+  const b = ac.createBuffer(1, Math.max(1, ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const n = ac.createBufferSource(); n.buffer = b; return n;
+}
+// lâmina cortando o ar: ruído com filtro que varre + leve assobio, atravessa o estéreo
+function whoosh(t, dur = .32, forca = .6, de = -.7, para = .7) {
+  const n = ruidoBuf(dur), bp = ac.createBiquadFilter(), g = ac.createGain(), pn = ac.createStereoPanner();
+  bp.type = 'bandpass'; bp.Q.value = 2.2;
+  bp.frequency.setValueAtTime(350, T(t)); bp.frequency.exponentialRampToValueAtTime(3800, T(t + dur * .55)); bp.frequency.exponentialRampToValueAtTime(900, T(t + dur));
+  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(forca, T(t + dur * .5)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
+  pn.pan.setValueAtTime(de, T(t)); pn.pan.linearRampToValueAtTime(para, T(t + dur));
+  n.connect(bp).connect(g).connect(pn).connect(mestre); n.start(T(t));
+  const o = ac.createOscillator(), go = ac.createGain(); o.type = 'sine';
+  o.frequency.setValueAtTime(700, T(t)); o.frequency.exponentialRampToValueAtTime(2200, T(t + dur * .5)); o.frequency.exponentialRampToValueAtTime(500, T(t + dur));
+  go.gain.setValueAtTime(.0001, T(t)); go.gain.exponentialRampToValueAtTime(forca * .08, T(t + dur * .5)); go.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
+  o.connect(go).connect(pn); o.start(T(t)); o.stop(T(t + dur + .05));
+}
+// choque de metal: parciais inarmônicos (sino/lâmina) + estalo inicial
+function clang(t, base = 620, vol = .5, pan = 0) {
+  const pn = painel(pan); pn.connect(mestre);
+  [[1, 1.4], [2.76, 1.1], [5.4, .8], [8.93, .55], [13.3, .35], [1.5, .9], [3.9, .7]].forEach(([r, d], i) => {
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.type = 'sine'; o.frequency.value = base * r * (1 + (Math.random() - .5) * .006);
+    const v = vol / (1 + i * .9);
+    g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(v, T(t + .002)); g.gain.exponentialRampToValueAtTime(.0001, T(t + d * 1.6));
+    o.connect(g).connect(pn); o.start(T(t)); o.stop(T(t + d * 1.6 + .05));
+  });
+  const n = ruidoBuf(.09), hp = ac.createBiquadFilter(), g = ac.createGain();
+  hp.type = 'highpass'; hp.frequency.value = 2500;
+  g.gain.setValueAtTime(vol * 1.4, T(t)); g.gain.exponentialRampToValueAtTime(.0001, T(t + .09));
+  n.connect(hp).connect(g).connect(pn); n.start(T(t));
+}
+// tambor grande (taiko)
+function taiko(t, vol = 1, f = 62) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.frequency.setValueAtTime(f * 2.4, T(t)); o.frequency.exponentialRampToValueAtTime(f, T(t + .09)); o.frequency.exponentialRampToValueAtTime(f * .7, T(t + .9));
+  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + .004)); g.gain.exponentialRampToValueAtTime(.0001, T(t + 1.1));
+  o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + 1.2));
+  const n = ruidoBuf(.18), lp = ac.createBiquadFilter(), gn = ac.createGain();
+  lp.type = 'lowpass'; lp.frequency.value = 900;
+  gn.gain.setValueAtTime(vol * .7, T(t)); gn.gain.exponentialRampToValueAtTime(.0001, T(t + .18));
+  n.connect(lp).connect(gn).connect(mestre); n.start(T(t));
+}
+// espada cravando no escudo: pancada grave + corpo de metal grosso + choque
+function escudo(t, vol = 1) {
+  taiko(t, vol, 48); taiko(t + .012, vol * .6, 95);
+  clang(t, 310, vol * .55); clang(t + .004, 905, vol * .3, .25);
+  const n = ruidoBuf(.5), lp = ac.createBiquadFilter(), g = ac.createGain();
+  lp.type = 'lowpass'; lp.frequency.setValueAtTime(4000, T(t)); lp.frequency.exponentialRampToValueAtTime(200, T(t + .5));
+  g.gain.setValueAtTime(vol * .8, T(t)); g.gain.exponentialRampToValueAtTime(.0001, T(t + .5));
+  n.connect(lp).connect(g).connect(mestre); n.start(T(t));
+}
+// "BRAAAM" de trailer: metais graves com filtro abrindo
+function braam(t, dur = 3, vol = .22) {
+  const lp = ac.createBiquadFilter(), g = ac.createGain(), ws = ac.createWaveShaper();
+  const curva = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curva[i] = Math.tanh(x * 2.5); } ws.curve = curva;
+  lp.type = 'lowpass'; lp.Q.value = 3;
+  lp.frequency.setValueAtTime(180, T(t)); lp.frequency.exponentialRampToValueAtTime(1600, T(t + .35)); lp.frequency.exponentialRampToValueAtTime(400, T(t + dur));
+  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + .06)); g.gain.exponentialRampToValueAtTime(vol * .6, T(t + dur * .6)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
+  ws.connect(lp).connect(g).connect(mestre);
+  [36.7, 36.9, 55, 73.4, 73.6, 110].forEach(f => {
+    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 18;
+    o.connect(ws); o.start(T(t)); o.stop(T(t + dur + .05));
+  });
+}
+// subida tensa antes do impacto (ruído + tom subindo)
+function tensao(t, dur = 1.2, vol = .25) { subida(t, dur); ruido(t, dur, 200, 6000, vol, .7); }
 function subida(t, dur) {
   const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
   o.type = 'sawtooth'; o.frequency.setValueAtTime(60, T(t)); o.frequency.exponentialRampToValueAtTime(700, T(t + dur));
@@ -345,9 +426,9 @@ function v2() {
 
   if (ac) {
     nota(.15, 330, .6, .08); nota(.4, 392, .6, .08); nota(.6, 494, .8, .08);
-    ruido(1.0, .45, 600, 2400, .25); ruido(1.5, .4, 2400, 700, .2); ruido(1.95, .35, 700, 2000, .15);
-    ruido(2.6, .4, 400, 3000, .25, 2);
-    const s = impacto / 1000; boom(s, 46, 2.2, 1); metal(s, .3); acorde(s + .05, [147, 220, 294, 370], 3.5, .05);
+    whoosh(.95, .4, .6, -.8, .8); whoosh(1.45, .38, .5, .8, -.8); whoosh(1.9, .34, .4, -.6, .6);
+    tensao(2.4, .55, .2);
+    const s = impacto / 1000; escudo(s, 1.1); braam(s + .2, 3, .2); acorde(s + .05, [147, 220, 294, 370], 3.5, .04);
     ruido(s + .3, .9, 1200, 6000, .12, 4);
   }
 }
@@ -386,7 +467,7 @@ function v3() {
     acorde(0, [55, 82.4, 110], 6.5, .09, 'sawtooth', 2.5);
     ruido(0, 2.4, 300, 90, .25, .7);
     ordem.forEach((_, i) => nota(.7 + i * .17 + 1.1, [880, 988, 1175, 1319, 1480, 1760, 1976, 2349, 2637, 2960][i], 2.2, .045, 'sine'));
-    boom(3.3, 41, 3, .7); acorde(3.3, [220, 277, 330, 440, 554], 4, .045, 'triangle', .9);
+    boom(3.3, 41, 3, .7); braam(3.3, 3.5, .18); clang(3.32, 520, .2); acorde(3.3, [220, 277, 330, 440, 554], 4, .045, 'triangle', .9);
   }
   depois(6500, () => { modoEstrelas = false; });
 }
@@ -425,7 +506,7 @@ function v4() {
   if (ac) {
     subida(0, 1.7); ruido(0, 1.75, 200, 4000, .2, .8);
     ruido(1.55, .3, 3000, 150, .3, 1);
-    const s = estouro / 1000; boom(s, 38, 3, 1); boom(s + .02, 80, 1, .4); ruido(s, 1.4, 5000, 300, .35, .5);
+    const s = estouro / 1000; boom(s, 38, 3, 1); escudo(s, .9); braam(s + .02, 3.2, .22); ruido(s, 1.4, 5000, 300, .35, .5);
     acorde(s, [196, 294, 392, 494, 587], 4.5, .05, 'sawtooth', .05); nota(s + .1, 1568, 3, .06, 'sine');
   }
 }
@@ -463,84 +544,136 @@ function v5() {
 
   if (ac) {
     const s = golpe / 1000;
-    ruido(s - .12, .32, 900, 9000, .5, 1.5); metal(s + .12, .35); boom(s + .12, 50, 2, .9);
+    whoosh(s - .14, .3, 1, -.9, .9); clang(s + .12, 700, .45); escudo(s + .12, .9);
     ruido(s + .5, .5, 300, 1500, .12, 2);
     for (let i = 0; i < 7; i++) nota(t0 / 1000 + i * .11, 300 + Math.random() * 900, .06, .05, 'square');
-    acorde(t0 / 1000 + .9, [165, 247, 330, 415], 3, .05, 'sawtooth', .08); boom(t0 / 1000 + .9, 55, 1.5, .5);
+    acorde(t0 / 1000 + .9, [165, 247, 330, 415], 3, .04, 'sawtooth', .08); taiko(t0 / 1000 + .9, 1, 45); braam(t0 / 1000 + .9, 2.8, .2);
   }
 }
 
 
 // =====================================================
-// 6 · LÂMINA — close na espada: reflexo, giro, crava no
-// escudo; silêncio; e só então o nome cai com tudo.
+// 6 · LÂMINA — close na espada: brande em golpes com rastro
+// de luz e a cena inclina (2.5D); gira, crava no escudo;
+// silêncio; e só então o nome cai com tudo.
 // =====================================================
+// arco do rastro: pontos em volta do centro da espada (129,123)
+function rastro(a0, a1, delay, dur, raio = 176, largura = 12) {
+  const pts = [];
+  for (let i = 0; i <= 28; i++) {
+    const a = (a0 + (a1 - a0) * i / 28) * Math.PI / 180;
+    pts.push(`${(129 + Math.cos(a) * raio).toFixed(1)},${(123 + Math.sin(a) * raio).toFixed(1)}`);
+  }
+  const el = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+  el.setAttribute('points', pts.join(' ')); el.setAttribute('pathLength', 1);
+  el.setAttribute('class', 'lin'); el.setAttribute('stroke', 'url(#gRastro)'); el.setAttribute('stroke-width', largura);
+  el.setAttribute('filter', 'url(#brilho)');
+  $('#tudo').insertBefore(el, $('#icone'));
+  anim(el, [{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1 }], { delay, duration: dur, easing: 'cubic-bezier(.5,0,.5,1)' });
+  anim(el, [{ opacity: 1, strokeWidth: largura }, { opacity: 0, strokeWidth: 1 }], { delay: delay + dur, duration: 380, easing: 'ease-in', fill: 'forwards' });
+}
+
 function v6() {
   const tudo = $('#tudo');
-  // câmera: centraliza o ponto (129,123) da espada com zoom s
   const foco = s => `translate(${511 * s}px, ${2 * s - 5}px) scale(${s})`;
-  anim(tudo, [
-    { transform: foco(4.4), easing: 'linear' },
-    { transform: foco(3.7), offset: .3, easing: 'cubic-bezier(.5,0,.2,1)' },
-    { transform: foco(1.8), offset: .55, easing: 'ease-out' },
-    { transform: foco(1.65), offset: .86, easing: 'cubic-bezier(.7,0,.3,1)' },
-    { transform: 'translate(0px,0px) scale(1)', offset: .97 },
-    { transform: 'translate(0px,0px) scale(1)' }
-  ], { duration: 3800 });
+  const nome = 4300, impacto = 2850;
+  const off = ms => ms / nome;
 
-  // espada: entra no escuro, reflexo corre, gira e crava
+  // câmera (zoom e quadro)
+  anim(tudo, [
+    { transform: foco(2.7), easing: 'linear' },
+    { transform: foco(2.4), offset: off(1850), easing: 'cubic-bezier(.5,0,.3,1)' },
+    { transform: foco(1.75), offset: off(2500), easing: 'ease-out' },
+    { transform: foco(1.65), offset: off(3900), easing: 'cubic-bezier(.7,0,.3,1)' },
+    { transform: 'translate(0px,0px) scale(1)', offset: off(4230) },
+    { transform: 'translate(0px,0px) scale(1)' }
+  ], { duration: nome });
+
+  // inclinação 3D da cena acompanhando cada golpe (2.5D)
+  anim(svg, [
+    { transform: 'perspective(1100px) rotateY(-24deg) rotateX(8deg)' },
+    { transform: 'perspective(1100px) rotateY(-14deg) rotateX(4deg)', offset: off(700) },
+    { transform: 'perspective(1100px) rotateY(20deg) rotateX(-6deg)', offset: off(1000) },
+    { transform: 'perspective(1100px) rotateY(-18deg) rotateX(5deg)', offset: off(1450) },
+    { transform: 'perspective(1100px) rotateY(6deg) rotateX(-12deg)', offset: off(1800) },
+    { transform: 'perspective(1100px) rotateY(0deg) rotateX(0deg)', offset: off(2500) },
+    { transform: 'perspective(1100px) rotateY(0deg) rotateX(0deg)' }
+  ], { duration: nome, easing: 'cubic-bezier(.4,0,.2,1)' });
+
+  // espada: golpes, estocada, giro e cravada
   const [ux, uy] = EIXO, p = d => `translate(${ux * d}px, ${uy * d}px)`;
+  const E = (ms, d, r, sx = 1, sc = 1, extra = {}) => Object.assign({ offset: ms / 3100, transform: `${p(d)} rotate(${r}deg) scale(${sx * sc}, ${sc})` }, extra);
   anim($('#espada'), [
-    { transform: `${p(0)} rotate(-12deg)`, opacity: 0, filter: 'brightness(.3)', easing: 'ease-out' },
-    { opacity: 1, filter: 'brightness(1)', offset: .15 },
-    { transform: `${p(0)} rotate(0deg)`, offset: .48, easing: 'cubic-bezier(.6,0,.4,1)' },
-    { transform: `${p(240)} rotate(720deg)`, offset: .72, easing: 'ease-out' },
-    { transform: `${p(265)} rotate(720deg)`, offset: .82, easing: 'cubic-bezier(.8,0,1,.6)' },
-    { transform: `${p(-14)} rotate(720deg)`, offset: .9, easing: 'ease-out' },
-    { transform: `${p(4)} rotate(720deg)`, offset: .95, easing: 'ease-in-out' },
-    { transform: `${p(0)} rotate(720deg)`, opacity: 1, filter: 'brightness(1)' }
-  ], { duration: 2600 });
+    Object.assign(E(0, 0, -25), { opacity: 0, filter: 'brightness(.3)' }),
+    E(350, 0, -18, 1, 1, { opacity: 1, filter: 'brightness(1)', easing: 'ease-in-out' }),
+    E(700, 0, -40, 1, 1, { easing: 'cubic-bezier(.7,0,.3,1)' }),          // prepara
+    E(960, 0, 128, 1, 1, { easing: 'ease-out' }),                          // GOLPE 1
+    E(1080, 0, 118, .12, 1, { easing: 'linear' }),                         // vira o fio
+    E(1160, 0, 112, -1, 1, { easing: 'cubic-bezier(.7,0,.3,1)' }),
+    E(1420, 0, -72, -1, 1, { easing: 'ease-out' }),                        // GOLPE 2 (volta)
+    E(1500, 0, -66, .12, 1, { easing: 'linear' }),
+    E(1560, 0, -60, 1, 1, { easing: 'cubic-bezier(.7,0,.3,1)' }),
+    E(1720, -150, -6, 1, 1.4, { easing: 'ease-out' }),                    // ESTOCADA na câmera
+    E(1880, 0, 0, 1, 1, { easing: 'cubic-bezier(.5,0,.4,1)' }),
+    E(2350, 240, 720, 1, 1, { easing: 'ease-out' }),                       // gira subindo
+    E(2600, 268, 720, 1, 1, { easing: 'cubic-bezier(.85,0,1,.6)' }),
+    E(impacto, -14, 720, 1, 1, { easing: 'ease-out' }),                   // CRAVA
+    E(2960, 4, 720, 1, 1, { easing: 'ease-in-out' }),
+    Object.assign(E(3100, 0, 720), { opacity: 1, filter: 'brightness(1)' })
+  ], { duration: 3100 });
+
+  // rastros de luz (ângulo da ponta = 139° + giro da espada)
+  rastro(139 - 40, 139 + 128, 700, 260);
+  rastro(139 - 40 + 180, 139 + 128 + 180, 700, 260, 176, 5);
+  rastro(139 + 112, 139 - 72, 1160, 260);
+  rastro(139 + 112 + 180, 139 - 72 + 180, 1160, 260, 176, 5);
+  rastro(139 - 40, 139 + 690, 1880, 470, 170, 7);
 
   const reflexo = $('#reflexo');
-  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .85 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: 300, duration: 750, easing: 'ease-in-out' });
+  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .85 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: 150, duration: 520, easing: 'ease-in-out' });
+  tremer(1720, 9, 300);
 
   // escudo nasce do impacto
-  const impacto = .9 * 2600;
   ESCUDO.forEach(([a, b], i) => desenhar($('#l' + a + b), impacto + 20 + i * 45, 260, 'cubic-bezier(.2,.9,.3,1)'));
   ['B', 'D', 'A', 'C'].forEach((n, i) => pop($('#n' + n), impacto + i * 60, 380));
-  flash(impacto, .7, 450); tremer(impacto, 22, 560);
+  flash(impacto, .75, 450); tremer(impacto, 26, 600);
   onda(NOS.B[0], NOS.B[1], impacto, 20); onda(NOS.D[0], NOS.D[1], impacto + 40, 26);
-  depois(impacto, () => { faiscas(NOS.B[0], NOS.B[1], 60, 11); faiscas(NOS.D[0], NOS.D[1], 45, 9); });
-  anim($('#icone'), [{ filter: 'drop-shadow(0 0 30px #16c6f2)' }, { filter: 'drop-shadow(0 0 3px #16c6f2)' }], { delay: impacto, duration: 1300 });
-  // segundo reflexo, devagar, no silêncio
-  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: .8, offset: .15 }, { opacity: .8, offset: .8 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: impacto + 500, duration: 900, easing: 'ease-in-out', fill: 'none' });
+  depois(impacto, () => { faiscas(NOS.B[0], NOS.B[1], 70, 12); faiscas(NOS.D[0], NOS.D[1], 50, 9); });
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 32px #16c6f2)' }, { filter: 'drop-shadow(0 0 3px #16c6f2)' }], { delay: impacto, duration: 1300 });
+  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: .8, offset: .15 }, { opacity: .8, offset: .8 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: impacto + 450, duration: 800, easing: 'ease-in-out', fill: 'none' });
 
   // o NOME cai com tudo
-  const nome = 3700, t = $('#tGrafho');
+  const t = $('#tGrafho');
   t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center';
   anim(t, [
     { transform: 'scale(2.6)', opacity: 0, filter: 'blur(10px)', easing: 'cubic-bezier(.8,0,1,.5)' },
     { transform: 'scale(.97)', opacity: 1, filter: 'blur(0px)', offset: .55, easing: 'ease-out' },
     { transform: 'scale(1)', opacity: 1, filter: 'blur(0px)' }
   ], { delay: nome - 200, duration: 380 });
-  flash(nome - 20, .3, 350); tremer(nome - 20, 18, 500);
-  depois(nome - 20, () => {
-    for (let x = 320; x <= 1250; x += 62) faiscas(x, 190, 6, 4, '120,190,215');
-  });
+  flash(nome - 20, .35, 350); tremer(nome - 20, 20, 520);
+  depois(nome - 20, () => { for (let x = 320; x <= 1250; x += 62) faiscas(x, 190, 6, 4, '120,190,215'); });
   desenhar($('#risco'), nome + 450, 230, 'cubic-bezier(.7,0,.2,1)'); some($('#risco'), nome + 450);
   anim($('#risco'), [{ filter: 'drop-shadow(0 0 14px #bff6ff)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: nome + 450, duration: 900, fill: 'none' });
   anim($('#tSub'), [{ opacity: 0, letterSpacing: '26px' }, { opacity: 1, letterSpacing: '0px' }], { delay: nome + 800, duration: 1100 });
 
   if (ac) {
-    ruido(0, 1.2, 120, 260, .15, .6);          // ar grave do escuro
-    metal(.35, .22); ruido(.3, .7, 4000, 9000, .08, 6); // "shing" do reflexo
-    ruido(1.25, .25, 500, 2500, .2); ruido(1.5, .25, 2500, 600, .2); // giro
-    ruido(1.95, .35, 300, 3500, .3, 2);       // sobe e desce
-    const s = impacto / 1000; boom(s, 44, 2, 1); metal(s, .32);
-    metal(s + .6, .08);                        // reflexo no silêncio
-    const n = nome / 1000; boom(n - .02, 36, 2.8, 1); boom(n, 90, .6, .35);
-    acorde(n, [147, 220, 294, 370, 440], 4, .05, 'sawtooth', .04);
-    metal(n + .45, .2); ruido(n + .42, .3, 2000, 9000, .12, 3);
+    ruido(0, 1.4, 90, 200, .18, .6);                 // ar grave do escuro
+    clang(.15, 1250, .18, -.3);                       // "shing" do reflexo
+    ruido(.12, .6, 5000, 9500, .07, 7);
+    taiko(.05, .5, 55);
+    whoosh(.76, .3, .75, -.8, .8);                    // golpe 1
+    taiko(.95, .55, 70);
+    whoosh(1.2, .3, .75, .8, -.8);                    // golpe 2
+    taiko(1.42, .55, 66);
+    whoosh(1.58, .2, .9, 0, 0); taiko(1.72, .8, 52); // estocada
+    whoosh(1.9, .5, .55, -.6, .6); whoosh(2.15, .35, .45, .6, -.6); // giro
+    tensao(2.2, .6, .2);
+    escudo(impacto / 1000, 1.1);                      // CRAVA NO ESCUDO
+    clang(impacto / 1000 + .5, 1400, .06, .4);        // reflexo no silêncio
+    const n = nome / 1000;
+    taiko(n - .02, 1.1, 40); braam(n - .02, 3.2, .24); clang(n, 420, .25);
+    acorde(n + .05, [147, 220, 294, 370, 440], 4, .04, 'sawtooth', .3);
+    clang(n + .45, 1100, .25, .5); whoosh(n + .38, .22, .4, -.5, .7); // risco
   }
 }
 
@@ -577,9 +710,40 @@ document.getElementById('som').onclick = e => {
   e.target.textContent = somLigado ? '🔊 Som ligado' : '🔇 Sem som';
   if (mestre) mestre.gain.value = somLigado ? .8 : 0;
 };
-addEventListener('keydown', e => { if (VERSOES[e.key]) rodar(+e.key); if (e.key === ' ') rodar(atual); });
+if (!location.search.includes('hub')) addEventListener('keydown', e => { if (VERSOES[e.key]) rodar(+e.key); if (e.key === ' ') rodar(atual); });
 montar();
-document.getElementById('legenda').innerHTML = '<b>Escolha uma abertura</b>Clique numa versão abaixo (ou aperte 1 a 5). Espaço repete.';
+document.getElementById('legenda').innerHTML = '<b>Escolha uma abertura</b>Clique numa versão abaixo (ou aperte 1 a 6). Espaço repete.';
+
+// =====================================================
+// MODO HUB: aberturas.html?hub=1&v=3&som=1
+// toca a versão, deixa pular com clique/tecla e avisa
+// o hub (WebView2) quando terminar.
+// =====================================================
+const DURACAO = { 1: 5600, 2: 5600, 3: 6800, 4: 4800, 5: 4300, 6: 6800 };
+const q = new URLSearchParams(location.search);
+if (q.has('hub')) {
+  document.getElementById('barra').style.display = 'none';
+  document.getElementById('legenda').style.display = 'none';
+  somLigado = q.get('som') !== '0';
+  const v = VERSOES[q.get('v')] ? +q.get('v') : 1 + Math.floor(Math.random() * 6);
+  let acabou = false;
+  const terminar = rapido => {
+    if (acabou) return; acabou = true;
+    const saida = document.getElementById('saida');
+    const avisar = () => window.chrome?.webview?.postMessage('fim');
+    saida.animate([{ opacity: 0 }, { opacity: 1 }], { duration: rapido ? 250 : 550, fill: 'forwards' }).finished.then(avisar);
+    setTimeout(avisar, rapido ? 400 : 800); // garante o aviso
+    if (mestre && ac) mestre.gain.setTargetAtTime(0, ac.currentTime, rapido ? .08 : .2);
+  };
+  setTimeout(() => {
+    rodar(v);
+    setTimeout(() => terminar(false), DURACAO[v]);
+    setTimeout(() => {
+      addEventListener('pointerdown', () => terminar(true));
+      addEventListener('keydown', () => terminar(true));
+    }, 900);
+  }, 30);
+}
 </script>
 </body>
 </html>

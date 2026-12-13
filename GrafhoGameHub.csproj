@@ -15,6 +15,10 @@
 
   <!-- Segredos: entram no build só se existirem na pasta (nunca no git) -->
   <ItemGroup>
+    <!-- Aberturas animadas (tocadas no WebView2 ao abrir o hub) -->
+    <Content Include="Abertura\aberturas.html" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="segredos.json" Condition="Exists('segredos.json')" LogicalName="GrafhoGameHub.segredos.json" />
     <EmbeddedResource Include="conta-servico.json" Condition="Exists('conta-servico.json')" LogicalName="GrafhoGameHub.conta-servico.json" />
     <None Remove="segredos.json;segredos.exemplo.json;conta-servico.json" />

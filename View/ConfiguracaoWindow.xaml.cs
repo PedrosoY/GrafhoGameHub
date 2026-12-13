@@ -52,6 +52,9 @@ namespace GrafhoGameHub.View {
             TesteABCheck.IsChecked = c.TesteAB;
             MinutosOciosoBox.Text = c.MinutosParaOcioso.ToString();
 
+            OpcoesAbertura[Math.Clamp(c.Abertura, 0, OpcoesAbertura.Length - 1)].IsChecked = true;
+            SomAberturaCheck.IsChecked = c.SomAbertura;
+
             AtualizacaoService atualizacao = new AtualizacaoService();
             VersaoTexto.Text = $"Versão {atualizacao.VersaoAtual}"
                                + (atualizacao.Instalado ? "" : " (sem instalador: não se atualiza)")
@@ -203,6 +206,17 @@ namespace GrafhoGameHub.View {
             }
         }
 
+        private System.Windows.Controls.RadioButton[] OpcoesAbertura =>
+            new[] { AberturaOpcao0, AberturaOpcao1, AberturaOpcao2, AberturaOpcao3, AberturaOpcao4, AberturaOpcao5, AberturaOpcao6 };
+
+        private int AberturaEscolhida => Math.Max(0, Array.FindIndex(OpcoesAbertura, r => r.IsChecked == true));
+
+        private async void AssistirAbertura_Click(object sender, RoutedEventArgs e) {
+            int versao = AberturaEscolhida;
+            Close();
+            await _principal.MostrarAberturaAsync(versao);
+        }
+
         private async void FocarAtualizacao_Click(object sender, RoutedEventArgs e) {
             if (_ocupado) {
                 return;
@@ -249,6 +263,9 @@ namespace GrafhoGameHub.View {
                 EnviarDados = EnviarDadosCheck.IsChecked == true,
                 SugerirAvaliacao = SugerirAvaliacaoCheck.IsChecked == true,
                 TesteAB = TesteABCheck.IsChecked == true,
+                Abertura = AberturaEscolhida,
+                SomAbertura = SomAberturaCheck.IsChecked == true,
+                UltimaAbertura = c.UltimaAbertura,
                 MinutosParaOcioso = int.TryParse(MinutosOciosoBox.Text, out int m) ? Math.Clamp(m, 1, 120) : 5,
 
                 ProxyModo = ProxyManual.IsChecked == true ? "manual" : ProxyNenhum.IsChecked == true ? "nenhum" : "auto",

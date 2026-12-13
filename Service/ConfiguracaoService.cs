@@ -25,12 +25,7 @@ namespace GrafhoGameHub.Service {
 
         public ConfiguracaoService() {
             _pastaConfiguracao =
-                Path.Combine(
-                    Environment.GetFolderPath(
-                        Environment.SpecialFolder.LocalApplicationData
-                    ),
-                    "GrafhoGameHub"
-                );
+                SegredosService.PastaDados;
 
 
             _arquivoConfiguracao =
