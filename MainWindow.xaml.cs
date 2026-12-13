@@ -5,10 +5,11 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Animation;
-using GrafhoGameHub.Service.Drive;
+using System.Windows.Threading;
+using GrafhoGameHub.Converter;
 using GrafhoGameHub.Model;
 using GrafhoGameHub.Service;
+using GrafhoGameHub.Service.Dados;
 using GrafhoGameHub.View;
 using GrafhoGameHub.View.Page;
 using GrafhoGameHub.ViewModel;
@@ -17,256 +18,402 @@ using Microsoft.Web.WebView2.Wpf;
 
 namespace GrafhoGameHub {
     public partial class MainWindow : Window {
-        // =====================================================
-        // TIPO DO CONTEÚDO SENDO EXIBIDO
-        // =====================================================
-
-        private enum OrigemConteudoWeb {
-            Nenhuma,
-            Site,
-            HtmlLocal,
-            HtmlPadrao
-        }
-
-
-        // =====================================================
-        // CAMPOS
-        // =====================================================
+        private enum OrigemConteudoWeb { Nenhuma, Site, HtmlLocal, HtmlPadrao }
 
         private Game? _jogoCarregadoNoWebView;
-
-        private OrigemConteudoWeb _origemConteudoAtual =
-            OrigemConteudoWeb.Nenhuma;
-
+        private OrigemConteudoWeb _origemConteudoAtual = OrigemConteudoWeb.Nenhuma;
         private CancellationTokenSource? _verificacaoSiteCts;
         private ulong? _navegacaoInicialSiteId;
         private string? _urlSiteSendoCarregada;
-        private readonly HttpClient _httpClientSite =
-        new HttpClient(
-            new HttpClientHandler {
-                AllowAutoRedirect = true
-            }
-        ) {
-            // Pode aumentar se quiser esperar mais.
-            Timeout = TimeSpan.FromSeconds(25)
-        };
+        private bool _webViewPronto;
+
+        private readonly HttpClient _httpClientSite = RedeService.CriarCliente(TimeSpan.FromSeconds(25));
 
         private bool _podeFechar;
+        private bool _atualizando;
 
+        private readonly KioskKeyboardService _kioskKeyboardService = new KioskKeyboardService();
+        private readonly OciosidadeService _ociosidade = new OciosidadeService();
+        private readonly AtualizacaoService _atualizacao = new AtualizacaoService();
+        private readonly DispatcherTimer _timerFrente = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+        private readonly DispatcherTimer _timerVitrine = new DispatcherTimer { Interval = TimeSpan.FromSeconds(7) };
+        private CancellationTokenSource? _manutencaoCts;
 
-        private readonly KioskKeyboardService
-            _kioskKeyboardService =
-                new KioskKeyboardService();
-
-
-        // =====================================================
-        // CONSTRUTOR
-        // =====================================================
+        private MainViewModel ViewModel => (MainViewModel)DataContext;
 
         public MainWindow() {
             InitializeComponent();
         }
 
         // =====================================================
-        // MODO TELA CHEIA
+        // ABERTURA
         // =====================================================
 
-        private void AtivarTelaCheia() {
-            WindowStyle =
-                WindowStyle.None;
-
-            ResizeMode =
-                ResizeMode.NoResize;
-
-            WindowState =
-                WindowState.Maximized;
-
-            ShowInTaskbar =
-                false;
-
-        }
-        // =====================================================
-        // WINDOW LOADED
-        // =====================================================
-
-        private async void MainWindow_Loaded(
-    object sender,
-    RoutedEventArgs e) {
-            // =====================================================
-            // MODO QUIOSQUE
-            // =====================================================
+        private async void MainWindow_Loaded(object sender, RoutedEventArgs e) {
             AtivarTelaCheia();
-            _kioskKeyboardService
-                .Iniciar();
 
-            // =====================================================
-            // ABERTURA + ATUALIZAÇÃO AUTOMÁTICA
-            // =====================================================
+            MainViewModel vm = ViewModel;
+            ConfiguracaoHub config = vm.Configuracao;
 
-            // O WebView fica escondido enquanto a abertura aparece
-            // (ele sempre desenha por cima de tudo).
+            QuiosqueService.Aplicar(config, new ConfiguracaoService());
+            AplicarTravas(config);
+
+            _kioskKeyboardService.Iniciar();
+            _kioskKeyboardService.EscPressionadoTresVezes += EncerrarJogoComEsc;
+
+            AtualizacaoService.AntesDeReiniciar += () => Dispatcher.Invoke(() => {
+                _podeFechar = true;
+                QuiosqueService.AutorizarSaida();
+            });
+
+            // A abertura toca enquanto o navegador interno carrega.
             GameWebView.Visibility = Visibility.Hidden;
-            Animacoes.Abertura(MarcaAbertura, PontoAbertura);
+            Task animacao = Animacoes.Abertura(Abertura, LetrasAbertura, PontoAbertura, FaixaAbertura, TextoAbertura);
+            Task navegador = IniciarWebViewAsync();
+            await Task.WhenAll(animacao, navegador);
 
-            if (await VerificarAtualizacaoAsync()) {
-                return; // vai reiniciar com a versão nova
+            vm.PropertyChanged += ViewModel_PropertyChanged;
+            vm.SolicitarTelaAvaliacao += AbrirTelaAvaliacao;
+            vm.SolicitarSaida += () => Close();
+            vm.SolicitarTelaConfiguracoes += AbrirTelaConfiguracoes;
+            vm.SolicitarTelaPrincipal += AbrirTelaPrincipal;
+            vm.SolicitarMensagem += MostrarMensagem;
+            vm.SolicitarFocoJanelaPrincipal += DarFocoAoHub;
+            vm.JogoEmExecucaoMudou += JogoEmExecucaoMudou;
+
+            CarregarJogoSelecionado(vm);
+            FecharAbertura();
+            Animacoes.Pulsar(EnvoltorioJogar);
+
+            // Ociosidade: vitrine + manutenção.
+            _ociosidade.Limite = TimeSpan.FromMinutes(Math.Max(1, config.MinutosParaOcioso));
+            _ociosidade.Pausado = () => vm.JogoEmExecucao || OwnedWindows.Count > 0 || _atualizando;
+            _ociosidade.EntrouOcioso += EntrarModoOcioso;
+            _ociosidade.SaiuOcioso += SairModoOcioso;
+            _ociosidade.Iniciar();
+
+            _timerFrente.Tick += (_, _) => ManterNaFrente();
+            _timerFrente.Start();
+            _timerVitrine.Tick += (_, _) => TrocarVitrine();
+
+            // Tudo em segundo plano: ninguém espera para jogar.
+            _ = TarefasDeFundoAoAbrirAsync();
+        }
+
+        private async Task TarefasDeFundoAoAbrirAsync() {
+            await ViewModel.SincronizarDriveAsync();
+
+            // Baixa a versão nova sem instalar (instala quando ficar ocioso).
+            try {
+                if (await _atualizacao.BaixarEmSegundoPlanoAsync(null, CancellationToken.None)) {
+                    TelemetriaService.Registrar("Sistema", "Atualizacao baixada", detalhes: AtualizacaoService.VersaoPronta);
+                }
+            } catch (Exception ex) {
+                TelemetriaService.Registrar("Erro", "Erro ao baixar atualizacao", detalhes: ex.GetBaseException().Message);
             }
 
+            await ViewModel.EnviarDadosAsync();
+        }
 
-            // ESC ESC ESC fecha o jogo
-            _kioskKeyboardService
-                .EscPressionadoTresVezes +=
-                    EncerrarJogoComEsc;
+        private async Task IniciarWebViewAsync() {
+            try {
+                // Dados do navegador fora da pasta do programa
+                // (a pasta do programa é trocada a cada atualização).
+                GameWebView.CreationProperties = new CoreWebView2CreationProperties {
+                    UserDataFolder = Path.Combine(SegredosService.PastaDados, "WebView2"),
+                    AdditionalBrowserArguments = ArgumentosProxyNavegador()
+                };
 
+                await GameWebView.EnsureCoreWebView2Async();
 
-            // =====================================================
-            // WEBVIEW2
-            // =====================================================
+                CoreWebView2 web = GameWebView.CoreWebView2;
+                web.NavigationStarting += GameWebView_NavigationStarting;
+                web.NavigationCompleted += GameWebView_NavigationCompleted;
+                web.DownloadStarting += (_, a) => { a.Cancel = true; a.Handled = true; };
+                web.NewWindowRequested += GameWebView_NewWindowRequested;
+                web.BasicAuthenticationRequested += (_, a) => {
+                    ConfiguracaoHub c = ViewModel.Configuracao;
+                    if (c.ProxyModo == "manual" && !string.IsNullOrWhiteSpace(c.ProxyUsuario)) {
+                        a.Response.UserName = c.ProxyUsuario;
+                        a.Response.Password = RedeService.LerSenhaProxy(c);
+                    } else {
+                        a.Cancel = true; // nunca abre janela pedindo login
+                    }
+                };
+                web.Settings.AreDefaultContextMenusEnabled = false;
+                web.Settings.AreDevToolsEnabled = false;
+                web.Settings.IsStatusBarEnabled = false;
+                web.Settings.IsZoomControlEnabled = false;
 
-            // Dados do navegador fora da pasta do programa
-            // (a pasta do programa é trocada a cada atualização).
-            GameWebView.CreationProperties = new CoreWebView2CreationProperties {
-                UserDataFolder = Path.Combine(SegredosService.PastaDados, "WebView2")
-            };
-
-            await GameWebView
-                .EnsureCoreWebView2Async();
-
-
-            // Navegação
-            GameWebView.CoreWebView2.NavigationStarting +=
-                GameWebView_NavigationStarting;
-
-
-            GameWebView.CoreWebView2.NavigationCompleted +=
-                GameWebView_NavigationCompleted;
-
-
-            // Downloads
-            GameWebView.CoreWebView2.DownloadStarting +=
-                GameWebView_DownloadStarting;
-
-
-            // Nova janela / target="_blank"
-            GameWebView.CoreWebView2.NewWindowRequested +=
-                GameWebView_NewWindowRequested;
-
-
-            // =====================================================
-            // CONFIGURAÇÕES DO WEBVIEW
-            // =====================================================
-
-            GameWebView.CoreWebView2
-                .Settings
-                .AreDefaultContextMenusEnabled =
-                    false;
-
-
-            GameWebView.CoreWebView2
-                .Settings
-                .AreDevToolsEnabled =
-                    false;
-
-
-            GameWebView.CoreWebView2
-                .Settings
-                .IsStatusBarEnabled =
-                    true;
-
-
-            // =====================================================
-            // VIEW MODEL
-            // =====================================================
-
-            if (
-                DataContext
-                is MainViewModel viewModel
-            ) {
-                viewModel.PropertyChanged +=
-                    ViewModel_PropertyChanged;
-
-
-                // Avaliação
-                viewModel.SolicitarTelaAvaliacao +=
-                    AbrirTelaAvaliacao;
-
-                viewModel.SolicitarSaida += SolicitarSaida;
-                // Configurações
-                viewModel.SolicitarTelaConfiguracoes +=
-                    AbrirTelaConfiguracoes;
-
-
-                // Voltar para a tela principal
-                viewModel.SolicitarTelaPrincipal +=
-                    AbrirTelaPrincipal;
-
-
-                // Mensagens
-                viewModel.SolicitarMensagem +=
-                    MostrarMensagem;
-
-
-                // Trazer o Hub para frente
-                viewModel.SolicitarFocoJanelaPrincipal +=
-                    DarFocoAoHub;
-
-
-                // Primeiro jogo
-                CarregarJogoSelecionado(
-                    viewModel
-                );
-
-                FecharAbertura();
-                Animacoes.Pulsar(EnvoltorioJogar);
-
-                // Baixa/atualiza os jogos do Drive em segundo plano.
-                _ = viewModel.SincronizarDriveAsync();
-            } else {
-                FecharAbertura();
+                _webViewPronto = true;
+            } catch (Exception ex) {
+                // PC sem o WebView2: o hub funciona, só sem a página do jogo.
+                _webViewPronto = false;
+                GameWebView.Visibility = Visibility.Collapsed;
+                SemNavegador.Visibility = Visibility.Visible;
+                TelemetriaService.Registrar("Erro", "WebView2 indisponivel", detalhes: ex.GetBaseException().Message);
             }
         }
 
-        // =====================================================
-        // ATUALIZAÇÃO DO HUB
-        // =====================================================
+        private string? ArgumentosProxyNavegador() {
+            ConfiguracaoHub c = ViewModel.Configuracao;
 
-        private async Task<bool> VerificarAtualizacaoAsync() {
-            AtualizacaoService atualizacao = new AtualizacaoService();
-
-            if (!atualizacao.Instalado) {
-                return false;
+            if (c.ProxyModo == "manual" && !string.IsNullOrWhiteSpace(c.ProxyEndereco)) {
+                return $"--proxy-server=\"{c.ProxyEndereco.Trim()}\"";
             }
 
-            // Máquina sem internet não pode ficar presa aqui.
-            using CancellationTokenSource limite = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-
-            Progress<string> progresso = new Progress<string>(texto => TextoAbertura.Text = texto);
-
-            try {
-                _podeFechar = true; // a atualização fecha o hub sozinha
-
-                if (await atualizacao.VerificarEAplicarAsync(progresso, limite.Token)) {
-                    return true;
-                }
-            } catch {
-                // Sem internet ou GitHub fora: segue com a versão atual.
-            } finally {
-                _podeFechar = false;
-            }
-
-            return false;
+            return c.ProxyModo == "nenhum" ? "--no-proxy-server" : null;
         }
 
         private void FecharAbertura() {
-            GameWebView.Visibility = Visibility.Visible;
+            MostrarWebView(true);
             Animacoes.Sumir(Abertura, () => {
                 Abertura.Visibility = Visibility.Collapsed;
-                PontoAbertura.BeginAnimation(OpacityProperty, null); // para de animar escondido
+                PontoAbertura.BeginAnimation(OpacityProperty, null);
             });
         }
 
+        private void MostrarWebView(bool mostrar) {
+            if (_webViewPronto) {
+                GameWebView.Visibility = mostrar && FramePrincipal.Visibility != Visibility.Visible
+                    ? Visibility.Visible
+                    : Visibility.Hidden;
+            }
+        }
+
         // =====================================================
-        // ANIMAÇÕES DA TELA
+        // TELA CHEIA E TRAVAS (modo admin)
+        // =====================================================
+
+        private void AtivarTelaCheia() {
+            WindowStyle = WindowStyle.None;
+            ResizeMode = ResizeMode.NoResize;
+            WindowState = WindowState.Maximized;
+            ShowInTaskbar = false;
+        }
+
+        private void AplicarTravas(ConfiguracaoHub c) {
+            _kioskKeyboardService.BloquearAtalhos = c.ModoAdmin && c.BloquearAtalhos;
+
+            if (c.ModoAdmin && c.ReabrirSeFechar) {
+                QuiosqueService.IniciarGuardiao();
+            } else {
+                QuiosqueService.AutorizarSaida(); // guardião antigo (se houver) não reabre
+            }
+        }
+
+        public void ConfiguracoesAlteradas() {
+            ConfiguracaoHub c = ViewModel.Configuracao;
+            _kioskKeyboardService.BloquearAtalhos = c.ModoAdmin && c.BloquearAtalhos;
+            _ociosidade.Limite = TimeSpan.FromMinutes(Math.Max(1, c.MinutosParaOcioso));
+        }
+
+        // Depois de salvar as configurações: liga/desliga o guardião.
+        public void ReaplicarTravas() {
+            AplicarTravas(ViewModel.Configuracao);
+            ConfiguracoesAlteradas();
+        }
+
+        // Algo tirou o hub da frente (janela de aviso, explorador...)? Volta.
+        private void ManterNaFrente() {
+            ConfiguracaoHub c = ViewModel.Configuracao;
+
+            if (c.ModoAdmin && c.ManterNaFrente && !ViewModel.JogoEmExecucao && OwnedWindows.Count == 0 && !IsActive) {
+                DarFocoAoHub();
+            }
+
+            if (WindowState != WindowState.Maximized && !ViewModel.JogoEmExecucao) {
+                WindowState = WindowState.Maximized;
+            }
+        }
+
+        private void DarFocoAoHub() {
+            if (WindowState == WindowState.Minimized) {
+                WindowState = WindowState.Maximized;
+            }
+
+            Show();
+            Topmost = true;
+            Activate();
+            Focus();
+            Topmost = false;
+        }
+
+        private void JogoEmExecucaoMudou(bool rodando) {
+            // Enquanto um jogo roda: hub quieto (sem animação, navegador com pouca memória).
+            if (rodando) {
+                Animacoes.PararPulso(EnvoltorioJogar);
+            } else {
+                Animacoes.Pulsar(EnvoltorioJogar);
+            }
+
+            try {
+                if (_webViewPronto) {
+                    GameWebView.CoreWebView2.MemoryUsageTargetLevel = rodando
+                        ? CoreWebView2MemoryUsageTargetLevel.Low
+                        : CoreWebView2MemoryUsageTargetLevel.Normal;
+                }
+            } catch {
+            }
+        }
+
+        // =====================================================
+        // MODO OCIOSO (vitrine + manutenção)
+        // =====================================================
+
+        private void EntrarModoOcioso() {
+            TelemetriaService.Registrar("Sistema", "Entrou em modo ocioso");
+
+            ViewModel.SortearCapas();
+            AbrirTelaPrincipal();
+
+            MostrarWebView(false);
+            TelaOciosa.Visibility = Visibility.Visible;
+            TelaOciosa.Opacity = 1;
+            TrocarVitrine();
+            _timerVitrine.Start();
+            Animacoes.PulsarChamada(ChamadaVitrine);
+            Animacoes.Girar(GiroVitrine);
+
+            _manutencaoCts = new CancellationTokenSource();
+            _ = ManutencaoOciosaAsync(_manutencaoCts.Token);
+        }
+
+        private void SairModoOcioso() {
+            TelemetriaService.Registrar("Sistema", "Saiu do modo ocioso");
+
+            _manutencaoCts?.Cancel();
+            _timerVitrine.Stop();
+            Animacoes.PararVitrine(ImagemVitrine, ChamadaVitrine, GiroVitrine);
+
+            Animacoes.Sumir(TelaOciosa, () => {
+                TelaOciosa.Visibility = Visibility.Collapsed;
+                MostrarWebView(true);
+            });
+        }
+
+        // Enquanto ninguém usa: atualiza o hub, os jogos e manda os dados.
+        // Repete a cada 30 min se continuar ocioso.
+        private async Task ManutencaoOciosaAsync(CancellationToken ct) {
+            try {
+                while (!ct.IsCancellationRequested) {
+                    StatusVitrine.Text = "Procurando versão nova do hub";
+                    try {
+                        bool pronta = await _atualizacao.BaixarEmSegundoPlanoAsync(
+                            new Progress<ProgressoAtualizacao>(p => StatusVitrine.Text = p.Porcentagem is int n ? $"Baixando hub {p.VersaoNova}: {n}%" : p.Texto),
+                            ct);
+
+                        // Ninguém mexendo e versão pronta: instala agora.
+                        if (pronta && _ociosidade.Ocioso && !ViewModel.JogoEmExecucao) {
+                            await MostrarTelaAtualizacaoEInstalarAsync(focar: false);
+                            return;
+                        }
+                    } catch (Exception ex) when (ex is not OperationCanceledException) {
+                        TelemetriaService.Registrar("Erro", "Erro ao atualizar no ocioso", detalhes: ex.GetBaseException().Message);
+                    }
+
+                    StatusVitrine.Text = "Atualizando jogos do Drive";
+                    await ViewModel.SincronizarDriveAsync();
+                    ct.ThrowIfCancellationRequested();
+
+                    StatusVitrine.Text = "Enviando avaliações e logs";
+                    StatusVitrine.Text = await ViewModel.EnviarDadosAsync(new Progress<string>(t => StatusVitrine.Text = t));
+
+                    await Task.Delay(TimeSpan.FromMinutes(30), ct);
+                    ViewModel.SortearCapas();
+                }
+            } catch (OperationCanceledException) {
+            }
+        }
+
+        private void TrocarVitrine() {
+            List<Game> jogos = ViewModel.Jogos.ToList();
+            if (jogos.Count == 0) {
+                return;
+            }
+
+            Game jogo = jogos[Random.Shared.Next(jogos.Count)];
+            NomeVitrine.Text = jogo.NomeGame;
+            ImagemVitrine.Source = new CaminhoImagemConverter().Convert(jogo.IconeGame!, typeof(ImageSource), "1280", System.Globalization.CultureInfo.InvariantCulture) as ImageSource;
+            Animacoes.Vitrine(ImagemVitrine, NomeVitrine);
+        }
+
+        // =====================================================
+        // ATUALIZAÇÃO (tela cheia só quando ninguém está usando
+        // ou quando alguém pede "Focar na atualização")
+        // =====================================================
+
+        public async Task<string> FocarAtualizacaoAsync() {
+            if (!_atualizacao.Instalado) {
+                return "A atualização automática só funciona na versão instalada pelo Setup.";
+            }
+
+            return await MostrarTelaAtualizacaoEInstalarAsync(focar: true);
+        }
+
+        private async Task<string> MostrarTelaAtualizacaoEInstalarAsync(bool focar) {
+            if (_atualizando || ViewModel.JogoEmExecucao) {
+                return "Agora não dá: tem um jogo aberto.";
+            }
+
+            _atualizando = true;
+            MostrarWebView(false);
+            TelaAtualizacao.Visibility = Visibility.Visible;
+            Animacoes.EntrarAtualizacao(TelaAtualizacao, ListrasAtualizacao);
+            VersoesAtualizacao.Text = $"v{_atualizacao.VersaoAtual}  →  v{AtualizacaoService.VersaoPronta ?? "?"}";
+
+            try {
+                Progress<ProgressoAtualizacao> progresso = new Progress<ProgressoAtualizacao>(p => {
+                    TextoAtualizacao.Text = p.Texto;
+                    if (p.VersaoNova != null) {
+                        VersoesAtualizacao.Text = $"v{_atualizacao.VersaoAtual}  →  v{p.VersaoNova}";
+                    }
+                    if (p.Porcentagem is int n) {
+                        Animacoes.Porcentagem(PorcentagemAtualizacao, BarraAtualizacao, n);
+                    }
+                });
+
+                using CancellationTokenSource limite = new CancellationTokenSource(TimeSpan.FromMinutes(focar ? 30 : 10));
+                bool vaiReiniciar = await _atualizacao.FocarAsync(progresso, limite.Token);
+
+                if (!vaiReiniciar) {
+                    return $"Já está na versão mais nova ({_atualizacao.VersaoAtual}).";
+                }
+
+                return "Reiniciando com a versão nova";
+            } catch (Exception ex) {
+                TelemetriaService.Registrar("Erro", "Erro na atualizacao", detalhes: ex.GetBaseException().Message);
+                return "Não foi possível atualizar agora: " + ex.GetBaseException().Message;
+            } finally {
+                _atualizando = false;
+                Animacoes.Sumir(TelaAtualizacao, () => {
+                    TelaAtualizacao.Visibility = Visibility.Collapsed;
+                    ListrasAtualizacao.BeginAnimation(TranslateTransform.XProperty, null);
+                    if (TelaOciosa.Visibility != Visibility.Visible) {
+                        MostrarWebView(true);
+                    }
+                });
+            }
+        }
+
+        // =====================================================
+        // CONFIGURAÇÕES
+        // =====================================================
+
+        private void AbrirTelaConfiguracoes() {
+            SenhaSaidaWindow janelaSenha = new SenhaSaidaWindow("Acessar configurações") { Owner = this };
+
+            if (janelaSenha.ShowDialog() != true || !janelaSenha.SenhaCorreta) {
+                return;
+            }
+
+            new ConfiguracaoWindow(ViewModel, this) { Owner = this }.ShowDialog();
+            ConfiguracoesAlteradas();
+            DarFocoAoHub();
+        }
+
+        // =====================================================
+        // ANIMAÇÕES DA TELA PRINCIPAL
         // =====================================================
 
         private DateTime _listaAtualizadaEm = DateTime.Now;
@@ -276,7 +423,6 @@ namespace GrafhoGameHub {
                 return;
             }
 
-            // Logo depois de carregar a lista, as linhas entram em cascata.
             bool emCascata = (DateTime.Now - _listaAtualizadaEm).TotalMilliseconds < 700;
             int indice = listaJogos.ItemContainerGenerator.IndexFromContainer(linha);
 
@@ -284,284 +430,36 @@ namespace GrafhoGameHub {
         }
 
         private void EnvoltorioJogar_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e) {
-            // Botão indisponível: treme em vez de não fazer nada.
             if (!buttonJogar.IsEnabled) {
                 Animacoes.Tremer(EnvoltorioJogar);
             }
         }
 
-        private void SolicitarSaida() {
-            Close();
-        }
-
-        private void AbrirTelaConfiguracoes() {
-            if (
-                DataContext
-                is not MainViewModel viewModel
-            ) {
-                return;
-            }
-
-
-            // =====================================================
-            // PRIMEIRO PEDE A SENHA
-            // =====================================================
-
-            SenhaSaidaWindow janelaSenha =
-                new SenhaSaidaWindow(
-                    "Acessar configurações"
-                ) {
-                    Owner =
-                        this
-                };
-
-
-            bool? resultadoSenha =
-                janelaSenha.ShowDialog();
-
-
-            if (
-                resultadoSenha != true
-                ||
-                !janelaSenha.SenhaCorreta
-            ) {
-                return;
-            }
-
-
-            // =====================================================
-            // ABRE CONFIGURAÇÕES EM UMA JANELA PRÓPRIA
-            // =====================================================
-
-            ConfiguracaoWindow janelaConfiguracao =
-                new ConfiguracaoWindow(
-                    viewModel
-                ) {
-                    Owner =
-                        this
-                };
-
-
-            janelaConfiguracao
-                .ShowDialog();
-
-
-            // Quando fechar configurações,
-            // Hub volta para frente.
-
-            DarFocoAoHub();
-        }
-        private void GameWebView_DownloadStarting(
-    object? sender,
-    CoreWebView2DownloadStartingEventArgs e) {
-            // Cancela completamente o download.
-            e.Cancel = true;
-
-            // Garante que nenhuma interface padrão
-            // de download seja mostrada.
-            e.Handled = true;
-        }
-
-        private void GameWebView_NewWindowRequested(
-    object? sender,
-    CoreWebView2NewWindowRequestedEventArgs e) {
-            e.Handled =
-                true;
-
-
-            if (
-                Uri.TryCreate(
-                    e.Uri,
-                    UriKind.Absolute,
-                    out Uri? endereco
-                )
-                &&
-                (
-                    endereco.Scheme ==
-                    Uri.UriSchemeHttp
-                    ||
-                    endereco.Scheme ==
-                    Uri.UriSchemeHttps
-                )
-            ) {
-                GameWebView
-                    .CoreWebView2
-                    .Navigate(
-                        endereco.AbsoluteUri
-                    );
-            }
-        }
-        private void GameWebView_NavigationStarting(
-    object? sender,
-    CoreWebView2NavigationStartingEventArgs e) {
-            if (
-                Uri.TryCreate(
-                    e.Uri,
-                    UriKind.Absolute,
-                    out Uri? endereco
-                )
-            ) {
-                // ==========================================
-                // NÃO DEIXA ABRIR PROGRAMAS EXTERNOS
-                // ==========================================
-
-                bool protocoloPermitido =
-                    endereco.Scheme == Uri.UriSchemeHttp
-                    ||
-                    endereco.Scheme == Uri.UriSchemeHttps
-                    ||
-                    endereco.Scheme == Uri.UriSchemeFile
-                    ||
-                    endereco.Scheme == "about"
-                    ||
-                    endereco.Scheme == "data"
-                    ||
-                    endereco.Scheme == "blob";
-
-
-                if (!protocoloPermitido) {
-                    e.Cancel =
-                        true;
-
-                    return;
-                }
-            }
-
-
-            // ==========================================
-            // GUARDA APENAS A NAVEGAÇÃO INICIAL DO SITE
-            // ==========================================
-
-            if (
-                _origemConteudoAtual ==
-                OrigemConteudoWeb.Site
-                &&
-                _navegacaoInicialSiteId == null
-                &&
-                _urlSiteSendoCarregada != null
-                &&
-                e.Uri.Equals(
-                    _urlSiteSendoCarregada,
-                    StringComparison.OrdinalIgnoreCase
-                )
-            ) {
-                _navegacaoInicialSiteId =
-                    e.NavigationId;
-            }
-        }
-        // =====================================================
-        // ESC ESC ESC
-        // =====================================================
-
-        private void EncerrarJogoComEsc() {
-            Dispatcher.BeginInvoke(() => {
-                if (
-                    DataContext
-                    is MainViewModel viewModel
-                    &&
-                    viewModel.JogoEmExecucao
-                ) {
-                    viewModel
-                        .EncerrarJogoAtual();
-                }
-            });
-        }
-
-
-        // =====================================================
-        // FOCO DO HUB
-        // =====================================================
-
-        private void DarFocoAoHub() {
-            if (
-                WindowState ==
-                WindowState.Minimized
-            ) {
-                WindowState =
-                    WindowState.Maximized;
-            }
-
-
-            Show();
-
-
-            Topmost =
-                true;
-
-
-            Activate();
-
-            Focus();
-
-
-            Topmost =
-                false;
-        }
-
-
-        // =====================================================
-        // TELA PRINCIPAL
-        // =====================================================
-
-        private void AbrirTelaPrincipal() {
-            FramePrincipal.Visibility =
-                Visibility.Collapsed;
-
-
-            GameWebView.Visibility =
-                Visibility.Visible;
-        }
-
-
-        // =====================================================
-        // MENSAGEM
-        // =====================================================
-
-        private void MostrarMensagem(
-            string mensagem) {
+        private void MostrarMensagem(string mensagem) {
             TextoAviso.Text = mensagem;
             Animacoes.MostrarAviso(Aviso, Frase);
         }
 
-
         // =====================================================
-        // AVALIAÇÃO
+        // TELAS (página do jogo / avaliação)
         // =====================================================
 
-        private void AbrirTelaAvaliacao() {
-            if (
-                DataContext
-                is not MainViewModel viewModel
-            ) {
-                return;
+        private void AbrirTelaPrincipal() {
+            FramePrincipal.Visibility = Visibility.Collapsed;
+            if (TelaOciosa.Visibility != Visibility.Visible && TelaAtualizacao.Visibility != Visibility.Visible) {
+                MostrarWebView(true);
             }
-
-
-            GameWebView.Visibility =
-                Visibility.Collapsed;
-
-
-            FramePrincipal.Visibility =
-                Visibility.Visible;
-
-
-            FramePrincipal.Navigate(
-                new AvaliacaoPage(
-                    viewModel
-                )
-            );
         }
 
+        private void AbrirTelaAvaliacao() {
+            MostrarWebView(false);
+            FramePrincipal.Visibility = Visibility.Visible;
+            FramePrincipal.Navigate(new AvaliacaoPage(ViewModel));
+        }
 
-        // =====================================================
-        // JOGO SELECIONADO ALTERADO
-        // =====================================================
-
-        private void ViewModel_PropertyChanged(
-            object? sender,
-            PropertyChangedEventArgs e) {
-            if (e.PropertyName == nameof(MainViewModel.Sincronizando) && sender is MainViewModel vm) {
-                if (vm.Sincronizando) {
+        private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e) {
+            if (e.PropertyName == nameof(MainViewModel.Sincronizando)) {
+                if (ViewModel.Sincronizando) {
                     Animacoes.Girar(GiroStatus);
                 } else {
                     GiroStatus.BeginAnimation(RotateTransform.AngleProperty, null);
@@ -571,412 +469,173 @@ namespace GrafhoGameHub {
                 return;
             }
 
-            if (
-                e.PropertyName !=
-                nameof(
-                    MainViewModel.JogoSelecionado
-                )
-            ) {
+            if (e.PropertyName != nameof(MainViewModel.JogoSelecionado)) {
                 return;
             }
 
-
-            if (
-                sender
-                is not MainViewModel viewModel
-            ) {
-                return;
+            if (FramePrincipal.Visibility == Visibility.Visible && !ViewModel.AvaliacaoSugerida) {
+                AbrirTelaPrincipal();
             }
-
-
-            AbrirTelaPrincipal();
 
             Animacoes.TrocarCabecalho(Cabecalho);
-
-            CarregarJogoSelecionado(
-                viewModel
-            );
+            CarregarJogoSelecionado(ViewModel);
         }
 
-
         // =====================================================
-        // CARREGAR JOGO SELECIONADO
+        // PÁGINA DO JOGO: HTML local/padrão na hora e o site
+        // em segundo plano (só troca se o site responder)
         // =====================================================
 
-        private void CarregarJogoSelecionado(
-    MainViewModel viewModel) {
-            Game? jogo =
-                viewModel.JogoSelecionado;
+        private void CarregarJogoSelecionado(MainViewModel viewModel) {
+            Game? jogo = viewModel.JogoSelecionado;
 
-
-            if (jogo == null) {
+            if (jogo == null || !_webViewPronto) {
                 return;
             }
 
-
-            // Cancela a tentativa do jogo anterior.
             _verificacaoSiteCts?.Cancel();
-
             _verificacaoSiteCts?.Dispose();
+            _verificacaoSiteCts = null;
+            _navegacaoInicialSiteId = null;
+            _urlSiteSendoCarregada = null;
+            _jogoCarregadoNoWebView = jogo;
 
-            _verificacaoSiteCts =
-                null;
+            CarregarHtmlLocalOuPadrao(jogo);
 
-
-            _navegacaoInicialSiteId =
-                null;
-
-            _urlSiteSendoCarregada =
-                null;
-
-
-            _jogoCarregadoNoWebView =
-                jogo;
-
-
-            // ==========================================
-            // PRIMEIRO MOSTRA ALGO IMEDIATAMENTE
-            // ==========================================
-
-            CarregarHtmlLocalOuPadrao(
-                jogo
-            );
-
-
-            // ==========================================
-            // DEPOIS TENTA O SITE EM SEGUNDO PLANO
-            // ==========================================
-
-            if (
-                string.IsNullOrWhiteSpace(
-                    jogo.SiteGame
-                )
-            ) {
-                return;
+            if (Uri.TryCreate(jogo.SiteGame, UriKind.Absolute, out Uri? site)
+                && (site.Scheme == Uri.UriSchemeHttp || site.Scheme == Uri.UriSchemeHttps)) {
+                _verificacaoSiteCts = new CancellationTokenSource();
+                _ = TentarAbrirSiteAsync(jogo, site, _verificacaoSiteCts.Token);
             }
-
-
-            if (
-                !Uri.TryCreate(
-                    jogo.SiteGame,
-                    UriKind.Absolute,
-                    out Uri? site
-                )
-            ) {
-                return;
-            }
-
-
-            if (
-                site.Scheme != Uri.UriSchemeHttp
-                &&
-                site.Scheme != Uri.UriSchemeHttps
-            ) {
-                return;
-            }
-
-
-            _verificacaoSiteCts =
-                new CancellationTokenSource();
-
-
-            _ = TentarAbrirSiteAsync(
-                jogo,
-                site,
-                _verificacaoSiteCts.Token
-            );
         }
-        private async Task TentarAbrirSiteAsync(
-    Game jogo,
-    Uri site,
-    CancellationToken cancellationToken) {
+
+        private async Task TentarAbrirSiteAsync(Game jogo, Uri site, CancellationToken ct) {
             try {
-                using HttpRequestMessage requisicao =
-                    new HttpRequestMessage(
-                        HttpMethod.Get,
-                        site
-                    );
+                using HttpResponseMessage resposta = await _httpClientSite.GetAsync(site, HttpCompletionOption.ResponseHeadersRead, ct);
 
-
-                using HttpResponseMessage resposta =
-                    await _httpClientSite.SendAsync(
-                        requisicao,
-                        HttpCompletionOption.ResponseHeadersRead,
-                        cancellationToken
-                    );
-
-
-                if (!resposta.IsSuccessStatusCode) {
+                if (!resposta.IsSuccessStatusCode || ct.IsCancellationRequested) {
                     return;
                 }
 
-
-                if (cancellationToken.IsCancellationRequested) {
+                // Enquanto esperava, a pessoa pode ter trocado de jogo.
+                if (_jogoCarregadoNoWebView == null
+                    || !_jogoCarregadoNoWebView.PastaGame.Equals(jogo.PastaGame, StringComparison.OrdinalIgnoreCase)) {
                     return;
                 }
 
-
-                // Muito importante:
-                // enquanto esperávamos, o usuário pode ter
-                // selecionado outro jogo.
-
-                if (
-                    _jogoCarregadoNoWebView == null
-                    ||
-                    !_jogoCarregadoNoWebView
-                        .PastaGame
-                        .Equals(
-                            jogo.PastaGame,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                ) {
-                    return;
-                }
-
-
-                // ==========================================
-                // SITE RESPONDEU
-                //
-                // Agora, e somente agora, trocamos
-                // o HTML atual pelo site.
-                // ==========================================
-
-                _origemConteudoAtual =
-                    OrigemConteudoWeb.Site;
-
-
-                _urlSiteSendoCarregada =
-                    site.AbsoluteUri;
-
-
-                _navegacaoInicialSiteId =
-                    null;
-
-
-                GameWebView.CoreWebView2.Navigate(
-                    site.AbsoluteUri
-                );
-            } catch (OperationCanceledException) {
-                // Usuário mudou de jogo
-                // ou a janela foi encerrada.
-            } catch (HttpRequestException) {
-                // Sem internet, DNS, servidor fora etc.
-                //
-                // Não fazemos absolutamente nada.
-                //
-                // O HTML local/padrão continua na tela.
+                _origemConteudoAtual = OrigemConteudoWeb.Site;
+                _urlSiteSendoCarregada = site.AbsoluteUri;
+                _navegacaoInicialSiteId = null;
+                GameWebView.CoreWebView2.Navigate(site.AbsoluteUri);
             } catch {
-                // Também mantém o fallback atual.
+                // Sem internet/proxy: o HTML local continua na tela.
             }
         }
-        // =====================================================
-        // 2. HTML LOCAL
-        // =====================================================
 
-        private void CarregarHtmlLocalOuPadrao(
-    Game jogo) {
-            if (
-                !string.IsNullOrWhiteSpace(
-                    jogo.HtmlGame
-                )
-                &&
-                File.Exists(
-                    jogo.HtmlGame
-                )
-            ) {
+        private void CarregarHtmlLocalOuPadrao(Game jogo) {
+            if (!string.IsNullOrWhiteSpace(jogo.HtmlGame) && File.Exists(jogo.HtmlGame)) {
                 try {
-                    _origemConteudoAtual =
-                        OrigemConteudoWeb.HtmlLocal;
-
-
-                    GameWebView.Source =
-                        new Uri(
-                            jogo.HtmlGame,
-                            UriKind.Absolute
-                        );
-
-
+                    _origemConteudoAtual = OrigemConteudoWeb.HtmlLocal;
+                    GameWebView.Source = new Uri(jogo.HtmlGame, UriKind.Absolute);
                     return;
                 } catch {
-                    // Continua para o padrão.
                 }
             }
 
-
-            CarregarHtmlPadrao(
-                jogo
-            );
+            _origemConteudoAtual = OrigemConteudoWeb.HtmlPadrao;
+            GameWebView.NavigateToString(jogo.ConteudoHtmlGame);
         }
-        // =====================================================
-        // 3. HTML PADRÃO
-        // =====================================================
 
-        private void CarregarHtmlPadrao(Game jogo) {
-            _origemConteudoAtual =
-                OrigemConteudoWeb.HtmlPadrao;
+        private void GameWebView_NewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e) {
+            e.Handled = true;
 
-
-            GameWebView.NavigateToString(
-                jogo.ConteudoHtmlGame
-            );
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out Uri? endereco)
+                && (endereco.Scheme == Uri.UriSchemeHttp || endereco.Scheme == Uri.UriSchemeHttps)) {
+                GameWebView.CoreWebView2.Navigate(endereco.AbsoluteUri);
+            }
         }
-        // =====================================================
-        // NAVEGAÇÃO FINALIZADA
-        // =====================================================
 
-        private void GameWebView_NavigationCompleted(
-    object? sender,
-    CoreWebView2NavigationCompletedEventArgs e) {
-            if (
-                _origemConteudoAtual !=
-                OrigemConteudoWeb.Site
-            ) {
-                return;
+        private void GameWebView_NavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e) {
+            // Não deixa a página abrir programas externos (mailto:, steam: ...).
+            if (Uri.TryCreate(e.Uri, UriKind.Absolute, out Uri? endereco)) {
+                string[] permitidos = { Uri.UriSchemeHttp, Uri.UriSchemeHttps, Uri.UriSchemeFile, "about", "data", "blob" };
+                if (!permitidos.Contains(endereco.Scheme)) {
+                    e.Cancel = true;
+                    return;
+                }
             }
 
-
-            // Não é a navegação inicial que nós iniciamos.
-            //
-            // Pode ser um clique do próprio site,
-            // JavaScript, redirecionamento posterior etc.
-            if (
-                _navegacaoInicialSiteId == null
-                ||
-                e.NavigationId !=
-                _navegacaoInicialSiteId.Value
-            ) {
-                return;
+            if (_origemConteudoAtual == OrigemConteudoWeb.Site
+                && _navegacaoInicialSiteId == null
+                && _urlSiteSendoCarregada != null
+                && e.Uri.Equals(_urlSiteSendoCarregada, StringComparison.OrdinalIgnoreCase)) {
+                _navegacaoInicialSiteId = e.NavigationId;
             }
-
-
-            _navegacaoInicialSiteId =
-                null;
-
-
-            bool deuErro =
-                !e.IsSuccess
-                ||
-                e.HttpStatusCode >= 400;
-
-
-            if (!deuErro) {
-                // Site abriu.
-                //
-                // Acabou.
-                //
-                // Não ficamos mais testando/recarregando.
-                return;
-            }
-
-
-            // ==========================================
-            // WEBVIEW NÃO CONSEGUIU ABRIR
-            // ==========================================
-
-            Game? jogo =
-                _jogoCarregadoNoWebView;
-
-
-            if (jogo == null) {
-                return;
-            }
-
-
-            CarregarHtmlLocalOuPadrao(
-                jogo
-            );
         }
+
+        private void GameWebView_NavigationCompleted(object? sender, CoreWebView2NavigationCompletedEventArgs e) {
+            if (_origemConteudoAtual != OrigemConteudoWeb.Site
+                || _navegacaoInicialSiteId == null
+                || e.NavigationId != _navegacaoInicialSiteId.Value) {
+                return;
+            }
+
+            _navegacaoInicialSiteId = null;
+
+            // O site falhou de verdade: volta para o HTML local/padrão.
+            if ((!e.IsSuccess || e.HttpStatusCode >= 400) && _jogoCarregadoNoWebView != null) {
+                CarregarHtmlLocalOuPadrao(_jogoCarregadoNoWebView);
+            }
+        }
+
         // =====================================================
-        // FECHANDO O HUB
+        // ESC ESC ESC
         // =====================================================
 
-        private void MainWindow_Closing(
-            object? sender,
-            CancelEventArgs e) {
+        private void EncerrarJogoComEsc() {
+            Dispatcher.BeginInvoke(() => {
+                if (ViewModel.JogoEmExecucao) {
+                    ViewModel.EncerrarJogoAtual();
+                }
+            });
+        }
+
+        // =====================================================
+        // FECHAR (só com senha)
+        // =====================================================
+
+        private void MainWindow_Closing(object? sender, CancelEventArgs e) {
             if (_podeFechar) {
                 return;
             }
 
+            SenhaSaidaWindow janelaSenha = new SenhaSaidaWindow { Owner = this };
 
-            SenhaSaidaWindow janelaSenha =
-                new SenhaSaidaWindow {
-                    Owner =
-                        this
-                };
+            if (janelaSenha.ShowDialog() == true && janelaSenha.SenhaCorreta) {
+                _podeFechar = true;
 
-
-            bool? resultado =
-                janelaSenha.ShowDialog();
-
-
-            if (
-                resultado == true
-                &&
-                janelaSenha.SenhaCorreta
-            ) {
-                _podeFechar =
-                    true;
-
-
-                e.Cancel =
-                    false;
-
-
+                // Avisa o guardião, devolve o Windows ao normal e,
+                // se houver versão baixada, instala depois de fechar.
+                QuiosqueService.AutorizarSaida();
+                QuiosqueService.DesfazerAoSair(ViewModel.Configuracao, new ConfiguracaoService());
+                _atualizacao.InstalarAoSair();
+                TelemetriaService.Registrar("Sistema", "Hub fechado com senha");
                 return;
             }
 
-
-            e.Cancel =
-                true;
+            e.Cancel = true;
         }
 
-
-        // =====================================================
-        // HUB FECHADO
-        // =====================================================
-
-        private void MainWindow_Closed(
-            object? sender,
-            EventArgs e) {
-            _kioskKeyboardService
-                .EscPressionadoTresVezes -=
-                    EncerrarJogoComEsc;
-
-
-            if (
-                GameWebView.CoreWebView2
-                != null
-            ) {
-                GameWebView.CoreWebView2.NavigationCompleted -=
-                    GameWebView_NavigationCompleted;
-
-                GameWebView.CoreWebView2.NavigationStarting -=
-                    GameWebView_NavigationStarting;
-
-                GameWebView.CoreWebView2.DownloadStarting -=
-                    GameWebView_DownloadStarting;
-
-                GameWebView.CoreWebView2.NewWindowRequested -=
-                    GameWebView_NewWindowRequested;
-            }
-
-
-            _kioskKeyboardService
-                .Parar();
+        private void MainWindow_Closed(object? sender, EventArgs e) {
+            _kioskKeyboardService.EscPressionadoTresVezes -= EncerrarJogoComEsc;
+            _kioskKeyboardService.Parar();
+            _timerFrente.Stop();
+            QuiosqueService.ImpedirSuspensao(false);
         }
 
         private void Window_StateChanged(object sender, EventArgs e) {
-            if (DataContext is not MainViewModel viewModel) {
-                return;
-            }
-
-            if (viewModel.JogoEmExecucao) {
-                return;
-            }
-
-            if (WindowState != WindowState.Maximized) {
-                WindowState =
-                    WindowState.Maximized;
+            if (!ViewModel.JogoEmExecucao && WindowState != WindowState.Maximized) {
+                WindowState = WindowState.Maximized;
             }
         }
     }

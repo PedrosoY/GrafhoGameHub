@@ -1,10 +1,13 @@
-﻿using System.Diagnostics;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Windows.Input;
 
 namespace GrafhoGameHub.Service {
     public class KioskKeyboardService {
         public event Action? EscPressionadoTresVezes;
+
+        // false = só conta o ESC ESC ESC; Windows, Alt+Tab etc. funcionam.
+        public bool BloquearAtalhos { get; set; } = true;
         private int _quantidadeEsc;
 
         private DateTime _ultimoEsc =
@@ -50,6 +53,26 @@ namespace GrafhoGameHub.Service {
                 IntPtr.Zero;
         }
 
+
+        // true quando chegou no terceiro ESC seguido.
+        private bool ContarEsc() {
+            DateTime agora = DateTime.Now;
+
+            if ((agora - _ultimoEsc).TotalSeconds > 2) {
+                _quantidadeEsc = 0;
+            }
+
+            _ultimoEsc = agora;
+            _quantidadeEsc++;
+
+            if (_quantidadeEsc < 3) {
+                return false;
+            }
+
+            _quantidadeEsc = 0;
+            EscPressionadoTresVezes?.Invoke();
+            return true;
+        }
 
         private IntPtr ProcessarTecla(int nCode, IntPtr wParam, IntPtr lParam) {
             if (nCode >= 0 &&
@@ -98,6 +121,14 @@ namespace GrafhoGameHub.Service {
                         Key.RightShift
                     );
 
+
+                if (!BloquearAtalhos) {
+                    if (tecla == Key.Escape) {
+                        ContarEsc();
+                    }
+
+                    return CallNextHookEx(_hookId, nCode, wParam, lParam);
+                }
 
                 // =========================
                 // TECLA WINDOWS
@@ -159,25 +190,8 @@ namespace GrafhoGameHub.Service {
                     return (IntPtr)1;
                 }
 
-                if (tecla == Key.Escape) {
-                    DateTime agora =
-                        DateTime.Now;
-
-                    if ((agora - _ultimoEsc).TotalSeconds > 2) {
-                        _quantidadeEsc = 0;
-                    }
-
-                    _ultimoEsc = agora;
-
-                    _quantidadeEsc++;
-
-                    if (_quantidadeEsc >= 3) {
-                        _quantidadeEsc = 0;
-
-                        EscPressionadoTresVezes?.Invoke();
-
-                        return (IntPtr)1;
-                    }
+                if (tecla == Key.Escape && ContarEsc()) {
+                    return (IntPtr)1;
                 }
             }
 

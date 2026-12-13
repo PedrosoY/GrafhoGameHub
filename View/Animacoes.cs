@@ -126,19 +126,117 @@ namespace GrafhoGameHub.View {
             t.BeginAnimation(TranslateTransform.YProperty, Para(0, 380, new ElasticEase { Oscillations = 1, Springiness = 5, EasingMode = EasingMode.EaseOut }, 0, 16));
         }
 
-        // Marca da abertura: "carimba" na tela e o ponto pisca.
-        public static void Abertura(UIElement marca, UIElement ponto) {
-            ScaleTransform escala = Transformacao<ScaleTransform>(marca);
-            escala.BeginAnimation(ScaleTransform.ScaleXProperty, Para(1, 520, new ElasticEase { Oscillations = 1, Springiness = 6, EasingMode = EasingMode.EaseOut }, 0, 1.25));
-            escala.BeginAnimation(ScaleTransform.ScaleYProperty, Para(1, 520, new ElasticEase { Oscillations = 1, Springiness = 6, EasingMode = EasingMode.EaseOut }, 0, 1.25));
-            marca.BeginAnimation(UIElement.OpacityProperty, Para(1, 180, null, 0, 0));
+        // ABERTURA: letras caem uma a uma, o quadrado "bate"
+        // (a tela treme), a faixa laranja varre e a frase aparece.
+        public static Task Abertura(FrameworkElement tela, System.Windows.Controls.Panel letras, UIElement ponto, UIElement faixa, UIElement frase) {
+            TaskCompletionSource fim = new TaskCompletionSource();
+            IEasingFunction quique = new BounceEase { Bounces = 2, Bounciness = 3, EasingMode = EasingMode.EaseOut };
 
-            DoubleAnimation pisca = new DoubleAnimation(1, 0.15, TimeSpan.FromMilliseconds(500)) {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever
+            int i = 0;
+            foreach (UIElement letra in letras.Children.OfType<System.Windows.Controls.TextBlock>()) {
+                TranslateTransform t = Transformacao<TranslateTransform>(letra);
+                double atraso = 120 + i * 70;
+                letra.BeginAnimation(UIElement.OpacityProperty, Para(1, 120, null, atraso, 0));
+                t.BeginAnimation(TranslateTransform.YProperty, Para(0, 620, quique, atraso, -260));
+                i++;
+            }
+
+            double batida = 120 + i * 70 + 380;
+
+            ScaleTransform escalaPonto = Transformacao<ScaleTransform>(ponto);
+            ponto.BeginAnimation(UIElement.OpacityProperty, Para(1, 60, null, batida, 0));
+            escalaPonto.BeginAnimation(ScaleTransform.ScaleXProperty, Para(1, 420, new ElasticEase { Oscillations = 2, Springiness = 4, EasingMode = EasingMode.EaseOut }, batida, 3.2));
+            escalaPonto.BeginAnimation(ScaleTransform.ScaleYProperty, Para(1, 420, new ElasticEase { Oscillations = 2, Springiness = 4, EasingMode = EasingMode.EaseOut }, batida, 3.2));
+
+            // Tranco na tela inteira quando o quadrado bate.
+            TranslateTransform tranco = Transformacao<TranslateTransform>(tela);
+            DoubleAnimationUsingKeyFrames tremida = new DoubleAnimationUsingKeyFrames { BeginTime = TimeSpan.FromMilliseconds(batida) };
+            double[] ys = { 9, -7, 5, -3, 1, 0 };
+            for (int k = 0; k < ys.Length; k++) {
+                tremida.KeyFrames.Add(new LinearDoubleKeyFrame(ys[k], KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(40 * (k + 1)))));
+            }
+            tranco.BeginAnimation(TranslateTransform.YProperty, tremida);
+
+            ScaleTransform escalaFaixa = Transformacao<ScaleTransform>(faixa);
+            escalaFaixa.BeginAnimation(ScaleTransform.ScaleXProperty, Para(1, 520, new QuarticEase { EasingMode = EasingMode.EaseInOut }, batida + 80, 0));
+
+            DoubleAnimation aparecer = Para(1, 380, null, batida + 360, 0);
+            aparecer.Completed += (_, _) => {
+                // o quadrado fica piscando enquanto o resto carrega
+                DoubleAnimation pisca = new DoubleAnimation(1, 0.2, TimeSpan.FromMilliseconds(500)) {
+                    AutoReverse = true,
+                    RepeatBehavior = RepeatBehavior.Forever
+                };
+                Timeline.SetDesiredFrameRate(pisca, 20);
+                ponto.BeginAnimation(UIElement.OpacityProperty, pisca);
+                fim.TrySetResult();
             };
-            Timeline.SetDesiredFrameRate(pisca, 20);
-            ponto.BeginAnimation(UIElement.OpacityProperty, pisca);
+            frase.BeginAnimation(UIElement.OpacityProperty, aparecer);
+
+            return fim.Task;
+        }
+
+        public static void PararPulso(UIElement elemento) {
+            ScaleTransform escala = Transformacao<ScaleTransform>(elemento);
+            escala.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            escala.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        }
+
+        // VITRINE (modo ocioso): capa com zoom lento e nome entrando.
+        public static void Vitrine(UIElement imagem, UIElement nome) {
+            ScaleTransform zoom = Transformacao<ScaleTransform>(imagem);
+            DoubleAnimation lento = new DoubleAnimation(1.0, 1.12, TimeSpan.FromSeconds(7.5));
+            Timeline.SetDesiredFrameRate(lento, 24);
+            zoom.BeginAnimation(ScaleTransform.ScaleXProperty, lento);
+            zoom.BeginAnimation(ScaleTransform.ScaleYProperty, lento);
+            imagem.BeginAnimation(UIElement.OpacityProperty, Para(0.35, 700, null, 0, 0));
+
+            TranslateTransform t = Transformacao<TranslateTransform>(nome);
+            nome.BeginAnimation(UIElement.OpacityProperty, Para(1, 400, null, 150, 0));
+            t.BeginAnimation(TranslateTransform.XProperty, Para(0, 600, Mola, 150, -60));
+        }
+
+        public static void PulsarChamada(UIElement chamada) {
+            ScaleTransform escala = Transformacao<ScaleTransform>(chamada);
+            DoubleAnimation pulso = new DoubleAnimation(1, 1.07, TimeSpan.FromMilliseconds(700)) {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
+            };
+            Timeline.SetDesiredFrameRate(pulso, 24);
+            escala.BeginAnimation(ScaleTransform.ScaleXProperty, pulso);
+            escala.BeginAnimation(ScaleTransform.ScaleYProperty, pulso);
+        }
+
+        public static void PararVitrine(UIElement imagem, UIElement chamada, RotateTransform giro) {
+            ScaleTransform zoom = Transformacao<ScaleTransform>(imagem);
+            zoom.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            zoom.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            PararPulso(chamada);
+            giro.BeginAnimation(RotateTransform.AngleProperty, null);
+        }
+
+        // ATUALIZAÇÃO: tela entra e as listras da barra andam.
+        public static void EntrarAtualizacao(UIElement tela, TranslateTransform listras) {
+            tela.BeginAnimation(UIElement.OpacityProperty, Para(1, 300, null, 0, 0));
+            DoubleAnimation anda = new DoubleAnimation(-56, 0, TimeSpan.FromMilliseconds(700)) { RepeatBehavior = RepeatBehavior.Forever };
+            Timeline.SetDesiredFrameRate(anda, 30);
+            listras.BeginAnimation(TranslateTransform.XProperty, anda);
+        }
+
+        // Número grande "salta" a cada mudança e a barra cresce.
+        public static void Porcentagem(System.Windows.Controls.TextBlock numero, FrameworkElement barra, int valor) {
+            if (numero.Text == valor.ToString()) {
+                return;
+            }
+
+            numero.Text = valor.ToString();
+            ScaleTransform s = Transformacao<ScaleTransform>(numero);
+            s.BeginAnimation(ScaleTransform.ScaleXProperty, Para(1, 260, Mola, 0, 1.06));
+            s.BeginAnimation(ScaleTransform.ScaleYProperty, Para(1, 260, Mola, 0, 1.06));
+
+            double total = (barra.Parent as FrameworkElement)?.ActualWidth ?? 720;
+            barra.BeginAnimation(FrameworkElement.WidthProperty, Para(total * valor / 100.0, 300));
         }
 
         public static void Sumir(UIElement elemento, Action aoTerminar) {

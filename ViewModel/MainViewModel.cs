@@ -5,346 +5,503 @@ using System.IO;
 using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
 using GrafhoGameHub.Commands;
 using GrafhoGameHub.Model;
 using GrafhoGameHub.Service;
+using GrafhoGameHub.Service.Dados;
 using GrafhoGameHub.Service.Drive;
+using Microsoft.Win32;
 
 namespace GrafhoGameHub.ViewModel {
     public class MainViewModel : INotifyPropertyChanged {
-        public ObservableCollection<Game> Jogos { get; set; }
-        public ObservableCollection<Game> JogosFiltrados { get; set; }
-        public ObservableCollection<FiltroGenero> GenerosDisponiveis { get; set; }
+        public ObservableCollection<Game> Jogos { get; }
+        public ObservableCollection<Game> JogosFiltrados { get; }
+        public ObservableCollection<FiltroGenero> GenerosDisponiveis { get; }
 
         public ICommand JogarCommand { get; }
         public ICommand AvaliarCommand { get; }
         public ICommand VoltarCommand { get; }
-
         public ICommand SalvarAvaliacaoCommand { get; }
         public ICommand SelecionarGeneroCommand { get; }
-
         public ICommand SelecionarTodosCommand { get; }
         public ICommand AtualizarJogosCommand { get; }
         public ICommand ConfiguracoesCommand { get; }
         public ICommand SairCommand { get; }
+
         public event Action? SolicitarFocoJanelaPrincipal;
         public event Action? SolicitarTelaAvaliacao;
         public event Action? SolicitarTelaPrincipal;
         public event Action? SolicitarTelaConfiguracoes;
         public event Action? SolicitarSaida;
         public event Action<string>? SolicitarMensagem;
+        public event Action<bool>? JogoEmExecucaoMudou;
+
         private readonly GameService _gameService;
+        private readonly ConfiguracaoService _configuracaoService = new ConfiguracaoService();
         private AvaliacaoService _avaliacaoService;
-        private LoggerService _loggerService;
         private Process? _processoJogoAtual;
-        public bool TodosSelecionado =>
-                    string.IsNullOrWhiteSpace(
-                        GeneroSelecionado
-                    );
+        private bool _encerradoComEsc;
+
+        public ConfiguracaoHub Configuracao { get; private set; }
+
+        public string Versao { get; } = "v" + new AtualizacaoService().VersaoAtual;
+        public string PastaJogos => _gameService.PastaJogos;
+
+        public MainViewModel() {
+            Configuracao = _configuracaoService.Carregar();
+            TelemetriaService.Versao = Versao.TrimStart('v');
+            TelemetriaService.Ativa = Configuracao.EnviarDados;
+
+            _gameService = new GameService();
+            _avaliacaoService = new AvaliacaoService(_gameService.PastaJogos);
+
+            Jogos = new ObservableCollection<Game>(_gameService.PegarListaJogos().OrderBy(j => j.NomeGame));
+            GenerosDisponiveis = new ObservableCollection<FiltroGenero>();
+            AtualizarGenerosDisponiveis();
+            JogosFiltrados = new ObservableCollection<Game>(Jogos);
+
+            JogarCommand = new RelayCommand(Jogar, PodeJogar);
+            SalvarAvaliacaoCommand = new RelayCommand(SalvarAvaliacao, PodeSalvarAvaliacao);
+            AvaliarCommand = new RelayCommand(() => AbrirAvaliacao(sugerida: false), () => JogoSelecionado != null);
+            VoltarCommand = new RelayCommand(VoltarTelaPrincipal);
+            SelecionarGeneroCommand = new RelayCommand<FiltroGenero>(SelecionarGenero);
+            SelecionarTodosCommand = new RelayCommand(SelecionarTodos);
+            AtualizarJogosCommand = new RelayCommand(async () => await SincronizarDriveAsync());
+            ConfiguracoesCommand = new RelayCommand(AbrirConfiguracoes);
+            SairCommand = new RelayCommand(Sair);
+
+            _timerBusca.Tick += (_, _) => RegistrarBusca();
+
+            JogoSelecionado = Jogos.FirstOrDefault();
+
+            TelemetriaService.Registrar("Sistema", "Hub iniciado", dados: InformacoesDaMaquina());
+        }
+
+        // =====================================================
+        // SELEÇÃO (com tempo na página e capa exibida)
+        // =====================================================
+
+        public bool TodosSelecionado => string.IsNullOrWhiteSpace(GeneroSelecionado);
+
         private Game? _jogoSelecionado;
+        private DateTime _selecionadoEm = DateTime.Now;
+        private bool _jogouDesdeSelecao;
 
         public Game? JogoSelecionado {
             get => _jogoSelecionado;
-
             set {
                 if (_jogoSelecionado == value) {
                     return;
                 }
 
-                _jogoSelecionado =
-                    value;
+                RegistrarTempoNaPagina();
+
+                _jogoSelecionado = value;
+                _selecionadoEm = DateTime.Now;
+                _jogouDesdeSelecao = false;
 
                 OnPropertyChanged();
-
-                OnPropertyChanged(
-                    nameof(TextoBotaoJogar)
-                );
-
+                OnPropertyChanged(nameof(TextoBotaoJogar));
                 AtualizarNotaMediaJogoSelecionado();
 
                 if (_jogoSelecionado != null) {
-                    _loggerService.Registrar(
-                        "Navegacao",
-                        "Jogo selecionado",
-                        _jogoSelecionado.NomeGame
-                    );
+                    TelemetriaService.Registrar("Navegacao", "Jogo selecionado", _jogoSelecionado.NomeGame, dados: new() {
+                        ["capa"] = _jogoSelecionado.CapaNome,
+                        ["testeAB"] = _jogoSelecionado.TemTesteAB
+                    });
                 }
 
-                CommandManager
-                    .InvalidateRequerySuggested();
+                CommandManager.InvalidateRequerySuggested();
             }
         }
+
+        // Quanto tempo a pessoa ficou olhando a página antes de jogar ou trocar.
+        private void RegistrarTempoNaPagina() {
+            if (_jogoSelecionado == null) {
+                return;
+            }
+
+            double segundos = (DateTime.Now - _selecionadoEm).TotalSeconds;
+            if (segundos < 1.5) {
+                return; // só passou por cima
+            }
+
+            TelemetriaService.Registrar("Navegacao", "Tempo na pagina", _jogoSelecionado.NomeGame, dados: new() {
+                ["segundos"] = Math.Round(segundos, 1),
+                ["jogou"] = _jogouDesdeSelecao,
+                ["capa"] = _jogoSelecionado.CapaNome
+            });
+        }
+
+        // =====================================================
+        // FILTROS E BUSCA
+        // =====================================================
 
         private string? _generoSelecionado;
 
         public string? GeneroSelecionado {
             get => _generoSelecionado;
-
             set {
                 _generoSelecionado = value;
-
                 OnPropertyChanged();
-
-                OnPropertyChanged(
-                    nameof(TodosSelecionado)
-                );
-
+                OnPropertyChanged(nameof(TodosSelecionado));
                 AplicarFiltros();
             }
         }
+
+        private readonly DispatcherTimer _timerBusca = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
         private string _textoPesquisa = string.Empty;
 
         public string TextoPesquisa {
             get => _textoPesquisa;
-
             set {
-                _textoPesquisa =
-                    value;
-
+                _textoPesquisa = value;
                 OnPropertyChanged();
-
                 AplicarFiltros();
 
-                if (!string.IsNullOrWhiteSpace(
-                    value)) {
-                    _loggerService.Registrar(
-                        "Pesquisa",
-                        "Pesquisa realizada"
-                    );
+                // Registra a busca só quando a pessoa para de digitar.
+                _timerBusca.Stop();
+                if (!string.IsNullOrWhiteSpace(value)) {
+                    _timerBusca.Start();
                 }
             }
         }
+
+        private void RegistrarBusca() {
+            _timerBusca.Stop();
+            TelemetriaService.Registrar("Busca", "Busca", dados: new() {
+                ["termo"] = TextoPesquisa.Trim(),
+                ["resultados"] = JogosFiltrados.Count
+            });
+        }
+
+        private void SelecionarTodos() {
+            GeneroSelecionado = null;
+        }
+
+        private void SelecionarGenero(FiltroGenero? filtro) {
+            GeneroSelecionado = filtro?.NomeGenero;
+            TelemetriaService.Registrar("Filtro", "Genero selecionado", detalhes: filtro?.NomeGenero);
+        }
+
+        private void AplicarFiltros() {
+            IEnumerable<Game> filtrados = Jogos;
+
+            if (!string.IsNullOrWhiteSpace(GeneroSelecionado)) {
+                filtrados = filtrados.Where(j => j.GenerosGame.Any(g => g.Equals(GeneroSelecionado, StringComparison.OrdinalIgnoreCase)));
+            }
+
+            if (!string.IsNullOrWhiteSpace(TextoPesquisa)) {
+                filtrados = filtrados.Where(j => j.NomeGame.Contains(TextoPesquisa, StringComparison.OrdinalIgnoreCase));
+            }
+
+            List<Game> lista = filtrados.ToList();
+            JogosFiltrados.Clear();
+            foreach (Game jogo in lista) {
+                JogosFiltrados.Add(jogo);
+            }
+        }
+
+        private void AtualizarGenerosDisponiveis() {
+            GenerosDisponiveis.Clear();
+
+            foreach (var grupo in Jogos.SelectMany(j => j.GenerosGame)
+                         .GroupBy(g => g, StringComparer.OrdinalIgnoreCase)
+                         .OrderBy(g => g.Key)) {
+                GenerosDisponiveis.Add(new FiltroGenero {
+                    NomeGenero = grupo.Key,
+                    QuantidadeJogos = Jogos.Count(j => j.GenerosGame.Contains(grupo.Key, StringComparer.OrdinalIgnoreCase))
+                });
+            }
+        }
+
+        public void AtualizarListaJogos() {
+            string? selecionado = JogoSelecionado?.NomeGame;
+
+            List<Game> atualizados = _gameService.PegarListaJogos().OrderBy(j => j.NomeGame).ToList();
+
+            Jogos.Clear();
+            foreach (Game jogo in atualizados) {
+                Jogos.Add(jogo);
+            }
+
+            AtualizarGenerosDisponiveis();
+            AplicarFiltros();
+
+            JogoSelecionado =
+                JogosFiltrados.FirstOrDefault(j => j.NomeGame.Equals(selecionado, StringComparison.OrdinalIgnoreCase))
+                ?? JogosFiltrados.FirstOrDefault();
+        }
+
+        // =====================================================
+        // TESTE A/B DAS CAPAS
+        // =====================================================
+
+        // Sorteia de novo a capa dos jogos que têm mais de uma.
+        public void SortearCapas() {
+            if (!Configuracao.TesteAB) {
+                return;
+            }
+
+            foreach (Game jogo in Jogos.Where(j => j.TemTesteAB)) {
+                List<string> outras = jogo.CapasVariantes.Where(c => c != jogo.IconeGame).ToList();
+                jogo.IconeGame = outras[Random.Shared.Next(outras.Count)];
+
+                TelemetriaService.Registrar("TesteAB", "Capa sorteada", jogo.NomeGame, dados: new() {
+                    ["capa"] = jogo.CapaNome,
+                    ["variantes"] = jogo.CapasVariantes.Count
+                });
+            }
+        }
+
+        // =====================================================
+        // BOTÃO JOGAR
+        // =====================================================
+
         public string TextoBotaoJogar {
             get {
-                if (JogoEmExecucao) {
-                    return "EM EXECUÇÃO";
-                }
-
-                if (JogoSelecionadoSincronizando) {
-                    return "ATUALIZANDO";
-                }
-
-                if (JogoSelecionado == null) {
-                    return "JOGAR";
-                }
-
-                if (string.IsNullOrWhiteSpace(
-                    JogoSelecionado.ExecutavelGame)) {
-                    return "INDISPONÍVEL";
-                }
-
-                if (!File.Exists(
-                    JogoSelecionado.ExecutavelGame)) {
-                    return "INDISPONÍVEL";
-                }
-
+                if (JogoEmExecucao) return "EM EXECUÇÃO";
+                if (JogoSelecionadoSincronizando) return "ATUALIZANDO";
+                if (JogoSelecionado == null) return "JOGAR";
+                if (string.IsNullOrWhiteSpace(JogoSelecionado.ExecutavelGame) || !File.Exists(JogoSelecionado.ExecutavelGame)) return "INDISPONÍVEL";
                 return "JOGAR";
             }
         }
+
         private bool _jogoEmExecucao;
 
         public bool JogoEmExecucao {
             get => _jogoEmExecucao;
-
             private set {
                 if (_jogoEmExecucao == value) {
                     return;
                 }
 
                 _jogoEmExecucao = value;
-
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TextoBotaoJogar));
-
                 CommandManager.InvalidateRequerySuggested();
+                JogoEmExecucaoMudou?.Invoke(value);
             }
         }
+
+        private bool PodeJogar() {
+            return !JogoEmExecucao
+                   && !JogoSelecionadoSincronizando
+                   && JogoSelecionado != null
+                   && !string.IsNullOrWhiteSpace(JogoSelecionado.ExecutavelGame)
+                   && File.Exists(JogoSelecionado.ExecutavelGame);
+        }
+
+        private async void Jogar() {
+            if (JogoSelecionado == null || JogoEmExecucao || !File.Exists(JogoSelecionado.ExecutavelGame)) {
+                return;
+            }
+
+            Game jogo = JogoSelecionado;
+            string executavel = jogo.ExecutavelGame;
+            DateTime inicio = DateTime.Now;
+            int? codigoSaida = null;
+            string? erro = null;
+            long memoriaPico = 0;
+            TimeSpan cpuTotal = TimeSpan.Zero;
+
+            _encerradoComEsc = false;
+            _jogouDesdeSelecao = true;
+
+            try {
+                JogoEmExecucao = true;
+                TelemetriaService.Registrar("Jogo", "Jogo iniciado", jogo.NomeGame, dados: new() { ["capa"] = jogo.CapaNome });
+
+                // O jogo ganha a máquina: hub com prioridade baixa enquanto isso.
+                DefinirPrioridadeHub(ProcessPriorityClass.BelowNormal);
+
+                _processoJogoAtual = Process.Start(new ProcessStartInfo {
+                    FileName = executavel,
+                    WorkingDirectory = Path.GetDirectoryName(executavel)!,
+                    UseShellExecute = true
+                });
+
+                if (_processoJogoAtual == null) {
+                    return;
+                }
+
+                await WindowFocusService.DarFocoAoProcesso(_processoJogoAtual);
+
+                // Amostra memória/CPU do jogo a cada 5 s (dado útil para os devs).
+                while (!_processoJogoAtual.HasExited) {
+                    try {
+                        _processoJogoAtual.Refresh();
+                        memoriaPico = Math.Max(memoriaPico, _processoJogoAtual.PeakWorkingSet64);
+                        cpuTotal = _processoJogoAtual.TotalProcessorTime;
+                    } catch {
+                    }
+
+                    await Task.WhenAny(_processoJogoAtual.WaitForExitAsync(), Task.Delay(5000));
+                }
+
+                try { codigoSaida = _processoJogoAtual.ExitCode; } catch { }
+            } catch (Exception ex) {
+                erro = ex.Message;
+                SolicitarMensagem?.Invoke($"Não foi possível iniciar o jogo. {ex.Message}");
+            } finally {
+                double segundos = (DateTime.Now - inicio).TotalSeconds;
+                bool falhou = erro != null || (segundos < 10 && codigoSaida is not null and not 0);
+
+                TelemetriaService.Registrar("Jogo", "Sessao de jogo", jogo.NomeGame, erro, new() {
+                    ["segundos"] = Math.Round(segundos),
+                    ["codigoSaida"] = codigoSaida,
+                    ["encerradoPor"] = _encerradoComEsc ? "esc" : erro != null ? "erro" : "normal",
+                    ["falhou"] = falhou,
+                    ["memoriaPicoMb"] = memoriaPico / (1024 * 1024),
+                    ["cpuSegundos"] = Math.Round(cpuTotal.TotalSeconds),
+                    ["capa"] = jogo.CapaNome
+                });
+
+                _processoJogoAtual = null;
+                JogoEmExecucao = false;
+                DefinirPrioridadeHub(ProcessPriorityClass.Normal);
+
+                SolicitarFocoJanelaPrincipal?.Invoke();
+
+                // Depois de jogar de verdade: sugere avaliar.
+                if (Configuracao.SugerirAvaliacao && !falhou && segundos >= 30) {
+                    AbrirAvaliacao(sugerida: true);
+                } else {
+                    SolicitarTelaPrincipal?.Invoke();
+                }
+            }
+        }
+
+        private static void DefinirPrioridadeHub(ProcessPriorityClass prioridade) {
+            try {
+                Process.GetCurrentProcess().PriorityClass = prioridade;
+            } catch {
+            }
+        }
+
+        public void EncerrarJogoAtual() {
+            if (_processoJogoAtual == null || _processoJogoAtual.HasExited) {
+                return;
+            }
+
+            try {
+                _encerradoComEsc = true;
+                _processoJogoAtual.Kill(entireProcessTree: true);
+            } catch (Exception ex) {
+                TelemetriaService.Registrar("Erro", "Erro ao encerrar jogo", JogoSelecionado?.NomeGame, ex.Message);
+            }
+        }
+
+        // =====================================================
+        // AVALIAÇÃO
+        // =====================================================
+
         private string _comentarioAvaliacao = string.Empty;
 
         public string ComentarioAvaliacao {
             get => _comentarioAvaliacao;
-
-            set {
-                _comentarioAvaliacao = value;
-
-                OnPropertyChanged();
-            }
+            set { _comentarioAvaliacao = value; OnPropertyChanged(); }
         }
+
+        private bool _avaliacaoSugerida;
+
+        // true = tela aberta sozinha depois de jogar ("Curtiu? Dá uma nota").
+        public bool AvaliacaoSugerida {
+            get => _avaliacaoSugerida;
+            private set { _avaliacaoSugerida = value; OnPropertyChanged(); }
+        }
+
         private string _notaMediaJogoSelecionado = "-";
 
         public string NotaMediaJogoSelecionado {
             get => _notaMediaJogoSelecionado;
-
-            private set {
-                _notaMediaJogoSelecionado = value;
-
-                OnPropertyChanged();
-            }
-        }
-        public MainViewModel() {
-            _gameService = new GameService();
-            _avaliacaoService = new AvaliacaoService(_gameService.PastaJogos);
-            _loggerService = new LoggerService(_gameService.PastaJogos);
-            Jogos =
-            new ObservableCollection<Game>(
-                _gameService
-                    .PegarListaJogos()
-                    .OrderBy(jogo =>
-                        jogo.NomeGame)
-            );
-
-            GenerosDisponiveis = new ObservableCollection<FiltroGenero>();
-
-            AtualizarGenerosDisponiveis();
-            
-            JogosFiltrados =
-            new ObservableCollection<Game>(
-                Jogos
-            );
-            JogoSelecionado = Jogos.FirstOrDefault();
-            JogarCommand =
-                new RelayCommand(
-                    Jogar,
-                    PodeJogar
-                );
-            SalvarAvaliacaoCommand =
-                new RelayCommand(
-                    SalvarAvaliacao,
-                    PodeSalvarAvaliacao
-                );
-            AvaliarCommand =
-            new RelayCommand(
-                AbrirAvaliacao,
-                PodeAvaliar
-            );
-            VoltarCommand =
-            new RelayCommand(
-                VoltarTelaPrincipal
-            );
-            SelecionarGeneroCommand =
-            new RelayCommand<FiltroGenero>(
-                SelecionarGenero
-            );
-
-            SelecionarTodosCommand =
-                new RelayCommand(
-                    SelecionarTodos
-                );
-            AtualizarJogosCommand =
-            new RelayCommand(
-                AtualizarJogos
-            );
-            ConfiguracoesCommand =
-                new RelayCommand(
-                    AbrirConfiguracoes
-                );
-            SairCommand =
-                new RelayCommand(
-                    Sair
-                );
-            _loggerService.Registrar(
-                "Sistema",
-                "Hub iniciado"
-            );
+            private set { _notaMediaJogoSelecionado = value; OnPropertyChanged(); }
         }
 
-        private void Sair() {
-            _loggerService.Registrar(
-                "Sistema",
-                "Tentativa de saida pelo botao"
-            );
+        private int _quantidadeAvaliacoes;
 
-            SolicitarSaida?.Invoke();
+        public int QuantidadeAvaliacoes {
+            get => _quantidadeAvaliacoes;
+            private set { _quantidadeAvaliacoes = value; OnPropertyChanged(); }
         }
 
-        private void AbrirConfiguracoes() {
-            _loggerService.Registrar(
-                "Configuracao",
-                "Tela de configuracoes aberta"
-            );
-
-
-            SolicitarTelaConfiguracoes?.Invoke();
-        }
-        public void AplicarConfiguracoes(
-    ConfiguracaoHub configuracao) {
-            string pastaAnterior =
-                _gameService.PastaJogos;
-
-
-            _gameService.DefinirPastaJogos(
-                configuracao.PastaJogos
-            );
-
-
-            // Avaliações e logs passam a acompanhar
-            // a nova pasta de jogos.
-
-            _avaliacaoService =
-                new AvaliacaoService(
-                    _gameService.PastaJogos
-                );
-
-
-            _loggerService =
-                new LoggerService(
-                    _gameService.PastaJogos
-                );
-
-
-            AtualizarJogos();
-
-
-            _loggerService.Registrar(
-                "Configuracao",
-                "Configuracoes aplicadas",
-                detalhes:
-                    $"Pasta anterior: {pastaAnterior} | " +
-                    $"Nova pasta: {_gameService.PastaJogos}"
-            );
-        }
         private void AtualizarNotaMediaJogoSelecionado() {
             if (JogoSelecionado == null) {
                 NotaMediaJogoSelecionado = "-";
+                QuantidadeAvaliacoes = 0;
                 return;
             }
 
-            List<double> notas =
-                _avaliacaoService
-                    .CarregarAvaliacoes()
-                    .Where(avaliacao =>
-                        avaliacao.NomeGame.Equals(
-                            JogoSelecionado.NomeGame,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                    .SelectMany(avaliacao =>
-                        avaliacao.Criterios
-                    )
-                    .Where(criterio =>
-                        criterio.Nota > 0
-                    )
-                    .Select(criterio =>
-                        criterio.Nota
-                    )
-                    .ToList();
+            // Todas as máquinas (o que já veio do Drive) + esta.
+            List<Avaliacao> doJogo = _avaliacaoService.CarregarTodas()
+                .Where(a => a.NomeGame.Equals(JogoSelecionado.NomeGame, StringComparison.OrdinalIgnoreCase))
+                .ToList();
 
+            List<double> notas = doJogo.SelectMany(a => a.Criterios).Where(c => c.Nota > 0).Select(c => c.Nota).ToList();
 
-            if (notas.Count == 0) {
-                NotaMediaJogoSelecionado = "-";
-                return;
-            }
-
-
-            double media =
-                notas.Average();
-
-
-            NotaMediaJogoSelecionado =
-                media.ToString("0.0");
+            QuantidadeAvaliacoes = doJogo.Count;
+            NotaMediaJogoSelecionado = notas.Count == 0 ? "-" : notas.Average().ToString("0.0");
         }
-        private async void AtualizarJogos() {
-            await SincronizarDriveAsync();
+
+        private void AbrirAvaliacao(bool sugerida) {
+            if (JogoSelecionado == null) {
+                return;
+            }
+
+            AvaliacaoSugerida = sugerida;
+            TelemetriaService.Registrar("Avaliacao", sugerida ? "Avaliacao sugerida" : "Tela de avaliacao aberta", JogoSelecionado.NomeGame);
+            SolicitarTelaAvaliacao?.Invoke();
+        }
+
+        private bool PodeSalvarAvaliacao() {
+            return JogoSelecionado?.CriteriosAvaliacao.Any(c => c.Nota > 0) == true;
+        }
+
+        private void SalvarAvaliacao() {
+            if (JogoSelecionado == null) {
+                return;
+            }
+
+            _avaliacaoService.SalvarAvaliacao(new Avaliacao {
+                NomeGame = JogoSelecionado.NomeGame,
+                DataAvaliacao = DateTime.Now,
+                Comentario = ComentarioAvaliacao,
+                Capa = JogoSelecionado.CapaNome,
+                SugeridaAposJogar = AvaliacaoSugerida,
+                Criterios = JogoSelecionado.CriteriosAvaliacao
+                    .Select(c => new CriterioAvaliacao { NomeCriterio = c.NomeCriterio, Nota = c.Nota })
+                    .ToList()
+            });
+
+            TelemetriaService.Registrar("Avaliacao", "Avaliacao salva", JogoSelecionado.NomeGame, dados: new() {
+                ["sugerida"] = AvaliacaoSugerida
+            });
+
+            AtualizarNotaMediaJogoSelecionado();
+            LimparAvaliacao();
+            SolicitarTelaPrincipal?.Invoke();
+            SolicitarMensagem?.Invoke("Valeu! Sua avaliação foi registrada.");
+        }
+
+        private void VoltarTelaPrincipal() {
+            if (AvaliacaoSugerida && JogoSelecionado != null) {
+                TelemetriaService.Registrar("Avaliacao", "Avaliacao sugerida pulada", JogoSelecionado.NomeGame);
+            }
+
+            LimparAvaliacao();
+            SolicitarTelaPrincipal?.Invoke();
+        }
+
+        private void LimparAvaliacao() {
+            foreach (CriterioAvaliacao c in JogoSelecionado?.CriteriosAvaliacao ?? new()) {
+                c.Nota = 0;
+            }
+
+            ComentarioAvaliacao = string.Empty;
+            AvaliacaoSugerida = false;
         }
 
         // =====================================================
@@ -384,17 +541,13 @@ namespace GrafhoGameHub.ViewModel {
             }
         }
 
-        public string Versao { get; } = "v" + new AtualizacaoService().VersaoAtual;
-
-        public string PastaJogos => _gameService.PastaJogos;
+        // Pasta do jogo que está sendo baixado agora (só ele fica bloqueado).
+        private string? _jogoSincronizando;
 
         private bool JogoSelecionadoSincronizando =>
             Sincronizando
             && JogoSelecionado != null
             && string.Equals(Path.GetFileName(JogoSelecionado.PastaGame), _jogoSincronizando, StringComparison.OrdinalIgnoreCase);
-
-        // Pasta do jogo que está sendo baixado agora (só ele fica bloqueado).
-        private string? _jogoSincronizando;
 
         private void MostrarStatus(StatusSincronizacao status) {
             if (!string.Equals(_jogoSincronizando, status.Jogo, StringComparison.OrdinalIgnoreCase)) {
@@ -409,7 +562,7 @@ namespace GrafhoGameHub.ViewModel {
         }
 
         // =====================================================
-        // SINCRONIZAR COM O DRIVE
+        // DRIVE: JOGOS
         // =====================================================
 
         public async Task SincronizarDriveAsync() {
@@ -421,467 +574,142 @@ namespace GrafhoGameHub.ViewModel {
 
             if (string.IsNullOrWhiteSpace(pastaId)) {
                 MostrarStatus(new StatusSincronizacao("Drive não configurado", 0));
-                AtualizarListaJogos();
                 return;
             }
 
-            IFonteDrive? fonte = SincronizadorJogos.CriarFontePadrao();
-
-            if (fonte == null) {
-                return;
-            }
-
+            IFonteDrive fonte = SincronizadorJogos.CriarFontePadrao()!;
             Sincronizando = true;
-
             Progress<StatusSincronizacao> progresso = new Progress<StatusSincronizacao>(MostrarStatus);
 
             try {
-                SincronizadorJogos sincronizador = new SincronizadorJogos(fonte, _gameService.PastaJogos);
+                SincronizadorJogos sincronizador = new SincronizadorJogos(fonte, _gameService.PastaJogos) {
+                    // Não disputa disco/internet com um jogo rodando.
+                    Pausar = () => _jogoEmExecucao
+                };
 
                 ResultadoSincronizacao resultado = await Task.Run(() =>
                     sincronizador.SincronizarAsync(pastaId, progresso, CancellationToken.None));
 
-                _loggerService.Registrar(
-                    "Drive",
-                    "Sincronizacao concluida",
-                    detalhes:
-                        $"{fonte.Descricao} | jogos: {resultado.JogosNoDrive} | baixados: {resultado.ArquivosBaixados} | " +
-                        $"removidos: {resultado.ArquivosRemovidos} | erros: {string.Join(" ; ", resultado.Erros)}"
-                );
+                TelemetriaService.Registrar("Drive", "Sincronizacao concluida", dados: new() {
+                    ["fonte"] = fonte.Descricao,
+                    ["jogos"] = resultado.JogosNoDrive,
+                    ["baixados"] = resultado.ArquivosBaixados,
+                    ["removidos"] = resultado.ArquivosRemovidos,
+                    ["erros"] = resultado.Erros
+                });
 
                 MostrarStatus(new StatusSincronizacao(
                     resultado.Erros.Count == 0
                         ? $"{resultado.JogosNoDrive} jogos do Drive em dia"
                         : $"Drive: {resultado.Erros.Count} jogo(s) com erro",
                     100));
-
-                if (resultado.Erros.Count > 0) {
-                    SolicitarMensagem?.Invoke("Alguns jogos não atualizaram: " + resultado.Erros[0]);
-                }
             } catch (Exception ex) {
-                _loggerService.Registrar(
-                    "Erro",
-                    "Erro ao sincronizar com o Drive",
-                    detalhes: ex.Message
-                );
-
-                // Sem internet: segue com os jogos que já estão na máquina.
+                TelemetriaService.Registrar("Erro", "Erro ao sincronizar com o Drive", detalhes: ex.Message);
+                // Sem internet ou proxy bloqueando: segue com os jogos da máquina.
                 MostrarStatus(new StatusSincronizacao("Sem conexão com o Drive. Usando jogos locais", 0));
             } finally {
                 _jogoSincronizando = null;
                 Sincronizando = false;
-                AtualizarListaJogos();
+
+                if (!JogoEmExecucao) {
+                    AtualizarListaJogos();
+                }
             }
         }
 
         // =====================================================
-        // ENVIAR JOGO LOCAL PARA O DRIVE
+        // DRIVE: AVALIAÇÕES E LOGS
         // =====================================================
+
+        public async Task<string> EnviarDadosAsync(IProgress<string>? progresso = null) {
+            NuvemDadosService nuvem = new NuvemDadosService();
+
+            if (!nuvem.Configurado) {
+                return "Script de dados não configurado (veja o README).";
+            }
+
+            ResultadoEnvioDados r = await Task.Run(() => nuvem.SincronizarAsync(progresso, CancellationToken.None));
+
+            _avaliacaoService.InvalidarCache();
+            AtualizarNotaMediaJogoSelecionado();
+
+            return r.Erro != null
+                ? $"Não deu para enviar agora ({r.Erro}). Fica guardado e vai depois."
+                : $"Dados em dia: {r.LotesEnviados} lote(s) enviado(s), {r.AvaliacoesRecebidas} avaliação(ões) nova(s) de outras máquinas.";
+        }
+
+        public int AvaliacoesPendentes => FilaEnvio.ContarPendentes("avaliacoes");
+        public int EventosPendentes => FilaEnvio.ContarPendentes("eventos");
 
         public async Task<string> EnviarJogoParaDriveAsync(Game jogo, IProgress<StatusSincronizacao> progresso) {
             try {
                 int enviados = await new EnviadorDrive().EnviarJogoAsync(jogo.PastaGame, progresso, CancellationToken.None);
-
-                _loggerService.Registrar("Drive", "Jogo enviado", jogo.NomeGame, $"Arquivos: {enviados}");
-
+                TelemetriaService.Registrar("Drive", "Jogo enviado", jogo.NomeGame, $"Arquivos: {enviados}");
                 return $"{jogo.NomeGame} enviado. {enviados} arquivo(s) novos ou alterados.";
             } catch (Exception ex) {
-                _loggerService.Registrar("Erro", "Erro ao enviar jogo", jogo.NomeGame, ex.Message);
+                TelemetriaService.Registrar("Erro", "Erro ao enviar jogo", jogo.NomeGame, ex.Message);
                 return $"Não foi possível enviar: {ex.Message}";
             }
         }
 
-        private void AtualizarListaJogos() {
-            string? nomeJogoSelecionado =
-                JogoSelecionado?.NomeGame;
+        // =====================================================
+        // CONFIGURAÇÕES / SAIR
+        // =====================================================
 
-
-            List<Game> jogosAtualizados =
-                _gameService
-                    .PegarListaJogos()
-                    .OrderBy(jogo =>
-                        jogo.NomeGame
-                    )
-                    .ToList();
-
-
-            Jogos.Clear();
-
-
-            foreach (
-                Game jogo
-                in jogosAtualizados) {
-
-                Jogos.Add(
-                    jogo
-                );
-            }
-
-
-            AtualizarGenerosDisponiveis();
-
-            AplicarFiltros();
-
-
-            JogoSelecionado =
-                JogosFiltrados
-                    .FirstOrDefault(jogo =>
-                        jogo.NomeGame.Equals(
-                            nomeJogoSelecionado,
-                            StringComparison.OrdinalIgnoreCase
-                        )
-                    )
-                ??
-                JogosFiltrados
-                    .FirstOrDefault();
-
-
-            _loggerService.Registrar(
-                "Sistema",
-                "Lista de jogos atualizada",
-                detalhes:
-                    $"Quantidade de jogos: {Jogos.Count}"
-            );
-        }
-        private void AtualizarGenerosDisponiveis() {
-            GenerosDisponiveis.Clear();
-
-            var generos =
-                Jogos
-                    .SelectMany(jogo =>
-                        jogo.GenerosGame)
-                    .GroupBy(
-                        genero => genero,
-                        StringComparer.OrdinalIgnoreCase
-                    )
-                    .Select(grupo =>
-                        new FiltroGenero {
-                            NomeGenero =
-                                grupo.Key,
-
-                            QuantidadeJogos =
-                                Jogos.Count(jogo =>
-                                    jogo.GenerosGame.Any(genero =>
-                                        genero.Equals(
-                                            grupo.Key,
-                                            StringComparison.OrdinalIgnoreCase
-                                        )
-                                    )
-                                )
-                        })
-                    .OrderBy(filtro =>
-                        filtro.NomeGenero);
-
-            foreach (FiltroGenero genero in generos) {
-                GenerosDisponiveis.Add(genero);
-            }
-        }
-        private void SelecionarTodos() {
-            GeneroSelecionado =
-                null;
-
-            _loggerService.Registrar(
-                "Filtro",
-                "Todos selecionado"
-            );
+        private void AbrirConfiguracoes() {
+            SolicitarTelaConfiguracoes?.Invoke();
         }
 
-        private void SelecionarGenero(FiltroGenero? filtro) {
-            GeneroSelecionado =
-                filtro?.NomeGenero;
+        public void AplicarConfiguracoes(ConfiguracaoHub configuracao) {
+            bool mudouPasta = !string.Equals(configuracao.PastaJogos, _gameService.PastaJogos, StringComparison.OrdinalIgnoreCase);
 
-            _loggerService.Registrar(
-                "Filtro",
-                "Genero selecionado",
-                detalhes:
-                    filtro?.NomeGenero
-            );
+            Configuracao = configuracao;
+            TelemetriaService.Ativa = configuracao.EnviarDados;
+            RedeService.Aplicar(configuracao);
+            QuiosqueService.Aplicar(configuracao, _configuracaoService);
+
+            if (mudouPasta) {
+                _gameService.DefinirPastaJogos(configuracao.PastaJogos);
+                _avaliacaoService = new AvaliacaoService(_gameService.PastaJogos);
+                AtualizarListaJogos();
+                _ = SincronizarDriveAsync();
+            }
+
+            OnPropertyChanged(nameof(Configuracao));
+            TelemetriaService.Registrar("Configuracao", "Configuracoes aplicadas", dados: new() {
+                ["modoAdmin"] = configuracao.ModoAdmin,
+                ["proxy"] = configuracao.ProxyModo
+            });
         }
-        private void AplicarFiltros() {
-            IEnumerable<Game> jogosFiltrados =
-                Jogos;
 
-            // =========================
-            // FILTRO POR GÊNERO
-            // =========================
-
-            if (!string.IsNullOrWhiteSpace(
-                GeneroSelecionado)) {
-                jogosFiltrados =
-                    jogosFiltrados.Where(
-                        jogo =>
-                            jogo.GenerosGame.Any(
-                                genero =>
-                                    genero.Equals(
-                                        GeneroSelecionado,
-                                        StringComparison.OrdinalIgnoreCase
-                                    )
-                            )
-                    );
-            }
-
-            // =========================
-            // FILTRO POR NOME
-            // =========================
-
-            if (!string.IsNullOrWhiteSpace(
-                TextoPesquisa)) {
-                jogosFiltrados =
-                    jogosFiltrados.Where(
-                        jogo =>
-                            jogo.NomeGame.Contains(
-                                TextoPesquisa,
-                                StringComparison.OrdinalIgnoreCase
-                            )
-                    );
-            }
-
-            JogosFiltrados.Clear();
-
-            foreach (Game jogo in jogosFiltrados) {
-                JogosFiltrados.Add(jogo);
-            }
+        private void Sair() {
+            SolicitarSaida?.Invoke();
         }
-        private void VoltarTelaPrincipal() {
-            SolicitarTelaPrincipal?.Invoke();
+
+        public void MostrarAviso(string texto) => SolicitarMensagem?.Invoke(texto);
+
+        // Dados da máquina, uma vez por abertura (ajuda a entender desempenho).
+        private static Dictionary<string, object?> InformacoesDaMaquina() {
+            string? cpu = null;
+            try {
+                cpu = Registry.GetValue(@"HKEY_LOCAL_MACHINE\HARDWARE\DESCRIPTION\System\CentralProcessor\0", "ProcessorNameString", null) as string;
+            } catch {
+            }
+
+            return new() {
+                ["cpu"] = cpu?.Trim(),
+                ["nucleos"] = Environment.ProcessorCount,
+                ["ramGb"] = Math.Round(GC.GetGCMemoryInfo().TotalAvailableMemoryBytes / 1024d / 1024 / 1024, 1),
+                ["tela"] = $"{SystemParameters.PrimaryScreenWidth:0}x{SystemParameters.PrimaryScreenHeight:0}",
+                ["placaVideoNivel"] = RenderCapability.Tier >> 16,
+                ["windows"] = Environment.OSVersion.VersionString
+            };
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
 
-
-        protected void OnPropertyChanged(
-            [CallerMemberName] string? nomePropriedade = null) {
-            PropertyChanged?.Invoke(
-                this,
-                new PropertyChangedEventArgs(nomePropriedade)
-            );
-        }
-
-        private bool PodeSalvarAvaliacao() {
-            if (JogoSelecionado == null) {
-                return false;
-            }
-
-            return JogoSelecionado
-                .CriteriosAvaliacao
-                .Any(criterio =>
-                    criterio.Nota > 0
-                );
-        }
-
-        private void SalvarAvaliacao() {
-            if (JogoSelecionado == null) {
-                return;
-            }
-            
-            Avaliacao avaliacao =
-            new Avaliacao {
-                NomeGame =
-                    JogoSelecionado.NomeGame,
-
-                DataAvaliacao =
-                    DateTime.Now,
-
-                Comentario =
-                    ComentarioAvaliacao,
-
-                Criterios =
-                    JogoSelecionado
-                        .CriteriosAvaliacao
-                        .Select(criterio =>
-                            new CriterioAvaliacao {
-                                NomeCriterio =
-                                    criterio.NomeCriterio,
-
-                                Nota =
-                                    criterio.Nota
-                            })
-                        .ToList()
-            };
-
-            _avaliacaoService.SalvarAvaliacao(avaliacao);
-            _loggerService.Registrar(
-                "Avaliacao",
-                "Avaliacao salva",
-                JogoSelecionado.NomeGame
-            );
-            AtualizarNotaMediaJogoSelecionado();
-
-            foreach (CriterioAvaliacao criterio in JogoSelecionado.CriteriosAvaliacao) {
-                criterio.Nota = 0;
-            }
-            ComentarioAvaliacao = string.Empty;
-            SolicitarTelaPrincipal?.Invoke();
-
-            SolicitarMensagem?.Invoke(
-                "Avaliação salva com sucesso!"
-            );
-        }
-        private bool PodeJogar() {
-            if (JogoEmExecucao || JogoSelecionadoSincronizando) {
-                return false;
-            }
-
-            if (JogoSelecionado == null) {
-                return false;
-            }
-
-            if (string.IsNullOrWhiteSpace(
-                JogoSelecionado.ExecutavelGame)) {
-                return false;
-            }
-
-            return File.Exists(
-                JogoSelecionado.ExecutavelGame
-            );
-        }
-        private async void Jogar() {
-            if (JogoSelecionado == null) {
-                return;
-            }
-
-            if (JogoEmExecucao) {
-                return;
-            }
-
-            Game jogoExecutado =
-                JogoSelecionado;
-
-            string executavel =
-                jogoExecutado.ExecutavelGame;
-
-            if (!File.Exists(executavel)) {
-                return;
-            }
-
-            DateTime inicioJogo =
-                DateTime.Now;
-
-            try {
-                JogoEmExecucao =
-                    true;
-
-
-                _loggerService.Registrar(
-                    "Jogo",
-                    "Jogo iniciado",
-                    jogoExecutado.NomeGame
-                );
-
-
-                _processoJogoAtual =
-                    Process.Start(
-                        new ProcessStartInfo {
-                            FileName =
-                                executavel,
-
-                            WorkingDirectory =
-                                Path.GetDirectoryName(
-                                    executavel
-                                )!,
-
-                            UseShellExecute =
-                                true
-                        }
-                    );
-
-
-                if (_processoJogoAtual == null) {
-                    return;
-                }
-
-
-                await WindowFocusService
-                    .DarFocoAoProcesso(
-                        _processoJogoAtual
-                    );
-
-
-                await _processoJogoAtual
-                    .WaitForExitAsync();
-            } catch (Exception ex) {
-                _loggerService.Registrar(
-                    "Erro",
-                    "Erro ao executar jogo",
-                    jogoExecutado.NomeGame,
-                    ex.Message
-                );
-
-                SolicitarMensagem?.Invoke(
-                    $"Não foi possível iniciar o jogo.\n\n{ex.Message}"
-                );
-            } finally {
-                TimeSpan tempoJogado =
-                    DateTime.Now -
-                    inicioJogo;
-
-
-                _loggerService.Registrar(
-                    "Jogo",
-                    "Jogo encerrado",
-                    jogoExecutado.NomeGame,
-                    $"Tempo: {tempoJogado.TotalSeconds:0} segundos"
-                );
-
-
-                _processoJogoAtual =
-                    null;
-
-                JogoEmExecucao =
-                    false;
-
-                SolicitarTelaPrincipal?.Invoke();
-
-                SolicitarFocoJanelaPrincipal?.Invoke();
-            }
-        }
-        private void AbrirAvaliacao() {
-            _loggerService.Registrar(
-                "Avaliacao",
-                "Tela de avaliacao aberta",
-                JogoSelecionado?.NomeGame
-            );
-
-            SolicitarTelaAvaliacao?.Invoke();
-        }
-
-        private bool PodeAvaliar() {
-            return JogoSelecionado != null;
-        }
-
-        public void EncerrarJogoAtual() {
-            if (_processoJogoAtual == null) {
-                return;
-            }
-
-            if (_processoJogoAtual.HasExited) {
-                return;
-            }
-
-            try {
-                _loggerService.Registrar(
-                    "Jogo",
-                    "Encerramento solicitado por ESC ESC ESC",
-                    JogoSelecionado?.NomeGame
-                );
-
-
-                _processoJogoAtual.Kill(
-                    entireProcessTree: true
-                );
-            } catch (Exception ex) {
-                _loggerService.Registrar(
-                    "Erro",
-                    "Erro ao encerrar jogo",
-                    JogoSelecionado?.NomeGame,
-                    ex.Message
-                );
-
-
-                SolicitarMensagem?.Invoke(
-                    $"Não foi possível encerrar o jogo.\n\n{ex.Message}"
-                );
-            }
+        protected void OnPropertyChanged([CallerMemberName] string? nomePropriedade = null) {
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nomePropriedade));
         }
     }
 }

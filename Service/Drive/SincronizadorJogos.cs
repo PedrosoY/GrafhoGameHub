@@ -42,6 +42,15 @@ namespace GrafhoGameHub.Service.Drive {
         private readonly string _arquivoEstado;
         private Dictionary<string, EstadoJogoDrive> _estado = new(StringComparer.OrdinalIgnoreCase);
 
+        // Enquanto devolver true (ex.: jogo rodando), a sincronização espera.
+        public Func<bool>? Pausar { get; set; }
+
+        private async Task EsperarSePausadoAsync(CancellationToken ct) {
+            while (Pausar?.Invoke() == true) {
+                await Task.Delay(2000, ct);
+            }
+        }
+
         public SincronizadorJogos(IFonteDrive fonte, string pastaJogos, string? arquivoEstado = null) {
             _fonte = fonte;
             _pastaJogos = pastaJogos;
@@ -99,6 +108,7 @@ namespace GrafhoGameHub.Service.Drive {
             foreach (var (nomeJogo, (pasta, arquivo)) in jogos.OrderBy(j => j.Key)) {
                 indice++;
                 ct.ThrowIfCancellationRequested();
+                await EsperarSePausadoAsync(ct);
 
                 string prefixo = $"{nomeJogo} ({indice}/{jogos.Count})";
 
@@ -213,6 +223,7 @@ namespace GrafhoGameHub.Service.Drive {
                     MaxDegreeOfParallelism = 4,
                     CancellationToken = ct
                 }, async (a, token) => {
+                    await EsperarSePausadoAsync(token);
                     string local = Path.Combine(pastaLocal, a.Caminho);
                     Directory.CreateDirectory(Path.GetDirectoryName(local)!);
 

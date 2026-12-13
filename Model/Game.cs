@@ -1,12 +1,36 @@
+using System.ComponentModel;
+using System.IO;
+
 namespace GrafhoGameHub.Model {
-    public class Game {
+    public class Game : INotifyPropertyChanged {
         public string NomeGame { get; set; } = string.Empty;
 
         public string PastaGame { get; set; } = string.Empty;
 
         public string ExecutavelGame { get; set; } = string.Empty;
 
-        public string? IconeGame { get; set; }
+        private string? _iconeGame;
+
+        // Capa mostrada agora (no teste A/B muda a cada rodada).
+        public string? IconeGame {
+            get => _iconeGame;
+            set {
+                if (_iconeGame == value) {
+                    return;
+                }
+
+                _iconeGame = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IconeGame)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CapaNome)));
+            }
+        }
+
+        // Nome do arquivo da capa (vai nos logs do teste A/B).
+        public string? CapaNome => IconeGame == null ? null : Path.GetFileName(IconeGame);
+
+        public List<string> CapasVariantes { get; set; } = new List<string>();
+
+        public bool TemTesteAB => CapasVariantes.Count >= 2;
 
         public string HtmlGame { get; set; } = string.Empty;
 
@@ -27,5 +51,7 @@ namespace GrafhoGameHub.Model {
                 return texto.ToUpperInvariant();
             }
         }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 }

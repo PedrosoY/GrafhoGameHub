@@ -1,10 +1,12 @@
 # GRAFHO Game Hub
 
-Quiosque dos jogos da GraFHO para as feiras da FHO. Ao abrir, ele:
+Quiosque dos jogos da GraFHO para as feiras da FHO. Ele:
 
-1. se atualiza sozinho (GitHub Releases deste repositório, via Velopack);
-2. baixa e atualiza os jogos da pasta do Google Drive;
-3. mantém os jogos que só existem na máquina (nada local é apagado).
+1. abre na hora com os jogos que já estão na máquina;
+2. em segundo plano, baixa os jogos novos do Google Drive e a versão nova do hub;
+3. só instala a versão nova quando ninguém está usando (modo ocioso) ou ao sair — quem está jogando nunca espera;
+4. mantém os jogos que só existem na máquina (nada local é apagado);
+5. guarda avaliações e logs mesmo sem internet e manda para a pasta do Drive quando der.
 
 ## Instalar numa máquina da feira
 
@@ -20,6 +22,7 @@ Configurações e avaliações ficam fora da pasta do programa, então atualizar
 - Uma pasta por jogo dentro da pasta do Drive (ou dentro de uma subpasta `Jogos`).
 - Também vale `.zip`, `.rar` ou `.7z` com o nome do jogo. Se existir pasta e compactado com o mesmo nome, vale o mais novo; na dúvida, a pasta.
 - Dentro do jogo, opcional: `jogo.ini` (Nome, Executavel, Icone, Site, Html, Generos, CriteriosAvaliacao), `icon.png`/`cover.png` e `index.html`.
+- **Teste A/B de capas**: coloque 2+ imagens numa pasta `capas` dentro do jogo (ou `capa1.png`, `capa2.png`…, ou `Capas=a.png,b.png` no `jogo.ini`). A capa é sorteada ao abrir e a cada modo ocioso; o resumo mostra qual capa leva mais gente a jogar.
 - Em Configurações há o botão **Enviar para o Drive**, que sobe um jogo da máquina (pede login Google na primeira vez).
 
 ## Segredos (nunca vão para o git)
@@ -32,6 +35,7 @@ Copie `segredos.exemplo.json` para `segredos.json` e preencha. Ele entra embutid
 | `DriveApiKey` | baixar com data/md5 (detecta jogo atualizado). Sem ela, só baixa o que falta |
 | `OAuthClientId` / `OAuthClientSecret` | botão Enviar para o Drive |
 | `SenhaMestre` | senha que sempre abre as configurações e fecha o hub |
+| `ScriptUrl` / `ScriptToken` | envio de avaliações e logs para o Drive (veja abaixo) |
 
 Criar as chaves (uma vez, console.cloud.google.com com a conta dona da pasta):
 1. Novo projeto → APIs e serviços → ativar **Google Drive API**.
@@ -40,6 +44,25 @@ Criar as chaves (uma vez, console.cloud.google.com com a conta dona da pasta):
 
 Se a pasta do Drive ficar **restrita**: crie uma conta de serviço, compartilhe a pasta com o e-mail dela e salve a chave como `conta-servico.json` ao lado do `segredos.json`.
 
+## Avaliações e logs no Drive (Apps Script)
+
+As máquinas não têm login Google, então um script pequeno grava na pasta com a sua conta:
+
+1. Abra [script.google.com](https://script.google.com) → **Novo projeto** e cole o conteúdo de `apps-script/Codigo.gs`.
+2. No topo, troque `PASTA_RAIZ_ID` (ID da pasta do Drive) e `TOKEN` (invente um texto secreto).
+3. **Implantar → Nova implantação → App da Web**: *Executar como*: você; *Quem pode acessar*: **Qualquer pessoa**. Autorize.
+4. Copie a URL (termina em `/exec`) para `ScriptUrl` e o texto secreto para `ScriptToken` no `segredos.json`.
+5. Opcional: em **Acionadores**, crie um diário para `gerarResumo` (planilha "Resumo para os devs" na pasta: sessões, tempo jogado, falhas, teste A/B das capas, horários de pico).
+
+Cada máquina manda lotes com nome único (nome da máquina + GUID); lote repetido é ignorado e avaliação repetida é descartada pelo `Id`. Sem internet, tudo fica em `%LocalAppData%\GrafhoGameHub\dados` e vai depois (ao abrir, no modo ocioso ou no botão **Enviar avaliações e logs agora**).
+
+## Configurações (senha)
+
+- **Modo admin**: caixinhas para bloquear Windows/Alt+Tab, tirar o Gerenciador de Tarefas do Ctrl+Alt+Del, manter em tela cheia na frente, reabrir se fechar e abrir com o Windows. Tudo é desfeito ao sair com a senha.
+- **Rede e proxy**: automático (proxy do Windows), manual ou sem proxy. O botão **Usar proxy da faculdade (RA)** preenche `proxylab2.uniararas.br:8080`; digite RA e senha. O login fica só na máquina (protegido pelo Windows) e o hub nunca pede sozinho.
+- **Focar na atualização**: baixa e instala a versão nova agora, com a tela de progresso.
+- O hub nunca deixa o PC dormir/hibernar enquanto está aberto. Depois de 5 min sem ninguém mexer (ajustável), vira vitrine e aproveita para atualizar tudo.
+
 ## Publicar uma versão nova
 
 ```powershell
@@ -47,4 +70,4 @@ dotnet tool install -g vpk   # só na primeira vez
 .\publicar.ps1 1.0.1
 ```
 
-Sempre aumente o número. As máquinas pegam a versão nova na próxima vez que abrirem o hub.
+Sempre aumente o número. As máquinas baixam a versão nova em segundo plano e instalam no próximo modo ocioso.

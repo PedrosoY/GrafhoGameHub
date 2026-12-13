@@ -34,7 +34,7 @@ namespace GrafhoGameHub.Converter {
                 // Capas aparecem pequenas: decodificar menor
                 // poupa memória e CPU em máquina fraca.
                 imagem.DecodePixelWidth =
-                    320;
+                    int.TryParse(parameter as string, out int largura) ? largura : 320;
 
                 imagem.UriSource =
                     new Uri(

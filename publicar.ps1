@@ -20,7 +20,7 @@ if ($LASTEXITCODE -ne 0) { throw "Falha no dotnet publish" }
 
 # Baixa a versão anterior para gerar atualização menor (delta).
 vpk download github --repoUrl $repo --token $token -o Releases
-vpk pack -u GrafhoHub -v $Versao -p publish -e GrafhoGameHub.exe --packTitle "GRAFHO Game Hub" -o Releases
+vpk pack -u GrafhoHub -v $Versao -p publish -e GrafhoGameHub.exe --packTitle "GRAFHO Game Hub" --framework webview2 -o Releases
 if ($LASTEXITCODE -ne 0) { throw "Falha no vpk pack" }
 
 vpk upload github --repoUrl $repo --token $token -o Releases --publish --releaseName "GRAFHO Game Hub $Versao" --tag "v$Versao"

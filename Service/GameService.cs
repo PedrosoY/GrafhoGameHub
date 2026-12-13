@@ -61,7 +61,8 @@ namespace GrafhoGameHub.Service {
             "Site",
             "Html",
             "Generos",
-            "CriteriosAvaliacao"
+            "CriteriosAvaliacao",
+            "Capas"
                 };
 
 
@@ -108,11 +109,7 @@ namespace GrafhoGameHub.Service {
 
             try {
                 arquivosIni =
-                    Directory.GetFiles(
-                        pastaDoJogo,
-                        "*.ini",
-                        SearchOption.AllDirectories
-                    );
+                    ArquivosLeves(pastaDoJogo, "*.ini");
             } catch {
                 return null;
             }
@@ -351,12 +348,7 @@ namespace GrafhoGameHub.Service {
 
                 if (executavelEncontrado == null) {
                     executavelEncontrado =
-                        Directory
-                            .GetFiles(
-                                pastaDoJogo,
-                                "*.exe",
-                                SearchOption.AllDirectories
-                            )
+                        ArquivosLeves(pastaDoJogo, "*.exe")
                             .FirstOrDefault(executavel =>
                                 !ExecutavelDeveSerIgnorado(
                                     executavel
@@ -441,6 +433,21 @@ namespace GrafhoGameHub.Service {
                         );
                 }
 
+
+                // =================================================
+                // CAPAS PARA TESTE A/B
+                // =================================================
+
+                jogo.CapasVariantes =
+                    EncontrarCapasVariantes(
+                        pastaDoJogo,
+                        configuracoes
+                    );
+
+                if (jogo.CapasVariantes.Count >= 2) {
+                    iconeEncontrado =
+                        jogo.CapasVariantes[Random.Shared.Next(jogo.CapasVariantes.Count)];
+                }
 
                 jogo.IconeGame =
                     iconeEncontrado;
@@ -618,12 +625,7 @@ namespace GrafhoGameHub.Service {
 
                 if (htmlEncontrado == null) {
                     htmlEncontrado =
-                        Directory
-                            .GetFiles(
-                                pastaDoJogo,
-                                "index.html",
-                                SearchOption.AllDirectories
-                            )
+                        ArquivosLeves(pastaDoJogo, "index.html")
                             .FirstOrDefault();
                 }
 
@@ -698,6 +700,82 @@ namespace GrafhoGameHub.Service {
 
 
         // =====================================================
+        // BUSCA LEVE DE ARQUIVOS
+        //
+        // Jogos Unity têm milhares de arquivos em *_Data.
+        // Procurar em tudo a cada atualização pesava em HD
+        // lento; aqui olhamos só até 2 níveis e pulamos as
+        // pastas internas do motor.
+        // =====================================================
+
+        private static readonly string[] PastasPesadas = {
+            "_Data", "MonoBleedingEdge", "_BurstDebugInformation_DoNotShip", "Engine", "node_modules", ".git"
+        };
+
+        private static string[] ArquivosLeves(string pasta, string padrao, int profundidade = 2) {
+            List<string> encontrados = new List<string>();
+
+            try {
+                encontrados.AddRange(Directory.GetFiles(pasta, padrao, SearchOption.TopDirectoryOnly));
+
+                if (profundidade > 0) {
+                    foreach (string sub in Directory.GetDirectories(pasta)) {
+                        string nome = Path.GetFileName(sub);
+
+                        if (PastasPesadas.Any(p => nome.EndsWith(p, StringComparison.OrdinalIgnoreCase))) {
+                            continue;
+                        }
+
+                        encontrados.AddRange(ArquivosLeves(sub, padrao, profundidade - 1));
+                    }
+                }
+            } catch {
+                // pasta sem permissão: ignora
+            }
+
+            return encontrados.ToArray();
+        }
+
+        private static readonly string[] ExtensoesImagem = { ".png", ".jpg", ".jpeg", ".bmp", ".gif", ".webp" };
+
+        private static bool EhImagem(string arquivo) =>
+            ExtensoesImagem.Contains(Path.GetExtension(arquivo), StringComparer.OrdinalIgnoreCase);
+
+        // Várias capas = teste A/B. Vale (nesta ordem):
+        //   1. pasta "capas" com as imagens;
+        //   2. Capas=a.png,b.png no jogo.ini;
+        //   3. arquivos capa*.png / cover*.png na pasta do jogo.
+        private static List<string> EncontrarCapasVariantes(string pastaDoJogo, Dictionary<string, string> configuracoes) {
+            string pastaCapas = Path.Combine(pastaDoJogo, "capas");
+
+            if (Directory.Exists(pastaCapas)) {
+                List<string> daPasta = Directory.GetFiles(pastaCapas).Where(EhImagem).OrderBy(f => f).ToList();
+                if (daPasta.Count > 0) {
+                    return daPasta;
+                }
+            }
+
+            if (configuracoes.TryGetValue("Capas", out string? lista) && !string.IsNullOrWhiteSpace(lista)) {
+                List<string> doIni = lista.Split(',')
+                    .Select(c => Path.Combine(pastaDoJogo, c.Trim()))
+                    .Where(File.Exists)
+                    .ToList();
+                if (doIni.Count > 0) {
+                    return doIni;
+                }
+            }
+
+            return Directory.GetFiles(pastaDoJogo)
+                .Where(EhImagem)
+                .Where(f => {
+                    string nome = Path.GetFileName(f).ToLowerInvariant();
+                    return nome.StartsWith("capa") || nome.StartsWith("cover");
+                })
+                .OrderBy(f => f)
+                .ToList();
+        }
+
+        // =====================================================
         // PROCURAR IMAGEM
         // =====================================================
 
@@ -714,12 +792,7 @@ namespace GrafhoGameHub.Service {
             };
 
 
-            return Directory
-                .GetFiles(
-                    pastaDoJogo,
-                    "*.*",
-                    SearchOption.AllDirectories
-                )
+            return ArquivosLeves(pastaDoJogo, "*.*")
                 .FirstOrDefault(arquivo =>
                     extensoesPermitidas.Contains(
                         Path.GetExtension(

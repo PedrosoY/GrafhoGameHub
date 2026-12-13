@@ -3,5 +3,7 @@
   "DriveApiKey": "chave de API do Google Cloud (só Drive API)",
   "OAuthClientId": "ID do cliente OAuth (tipo App para computador)",
   "OAuthClientSecret": "segredo do cliente OAuth",
-  "SenhaMestre": "senha que sempre abre as configurações e fecha o hub"
+  "SenhaMestre": "senha que sempre abre as configurações e fecha o hub",
+  "ScriptUrl": "URL do app da Web do Apps Script (termina em /exec)",
+  "ScriptToken": "o mesmo texto secreto do TOKEN no Codigo.gs"
 }

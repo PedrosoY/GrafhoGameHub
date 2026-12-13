@@ -1,4 +1,4 @@
-﻿<Page x:Class="GrafhoGameHub.View.Page.AvaliacaoPage"
+<Page x:Class="GrafhoGameHub.View.Page.AvaliacaoPage"
       xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
       xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
       xmlns:controls="clr-namespace:GrafhoGameHub.View.Controls"
@@ -12,7 +12,19 @@
         </Grid.RowDefinitions>
 
         <StackPanel>
-            <TextBlock Text="sua avaliação" Style="{StaticResource Rotulo}" />
+            <TextBlock>
+                <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Rotulo}">
+                        <Setter Property="Text" Value="sua avaliação" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AvaliacaoSugerida}" Value="True">
+                                <Setter Property="Text" Value="curtiu? dá uma nota rapidinho" />
+                                <Setter Property="Foreground" Value="{StaticResource Destaque}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TextBlock.Style>
+            </TextBlock>
             <TextBlock Text="{Binding JogoSelecionado.NomeGame}"
                        FontFamily="{StaticResource FonteTitulo}"
                        FontSize="40"
@@ -70,11 +82,20 @@
                     FontSize="20"
                     Margin="0,0,14,0"
                     Content="ENVIAR AVALIAÇÃO" />
-            <Button Style="{StaticResource BotaoTexto}"
-                    Command="{Binding VoltarCommand}"
-                    Content="Voltar"
+            <Button Command="{Binding VoltarCommand}"
                     FontSize="16"
-                    VerticalAlignment="Center" />
+                    VerticalAlignment="Center">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource BotaoTexto}">
+                        <Setter Property="Content" Value="Voltar" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding AvaliacaoSugerida}" Value="True">
+                                <Setter Property="Content" Value="Pular" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
         </StackPanel>
     </Grid>
 </Page>

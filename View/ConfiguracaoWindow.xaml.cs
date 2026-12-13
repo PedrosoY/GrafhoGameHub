@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using GrafhoGameHub.Model;
 using GrafhoGameHub.Service;
@@ -9,14 +9,17 @@ using Microsoft.Win32;
 namespace GrafhoGameHub.View {
     public partial class ConfiguracaoWindow : Window {
         private readonly MainViewModel _viewModel;
-        private readonly ConfiguracaoService _configuracaoService;
+        private readonly MainWindow _principal;
+        private readonly ConfiguracaoService _configuracaoService = new ConfiguracaoService();
+        private ConfiguracaoHub _configuracao;
         private bool _ocupado;
 
-        public ConfiguracaoWindow(MainViewModel viewModel) {
+        public ConfiguracaoWindow(MainViewModel viewModel, MainWindow principal) {
             InitializeComponent();
 
             _viewModel = viewModel;
-            _configuracaoService = new ConfiguracaoService();
+            _principal = principal;
+            _configuracao = _configuracaoService.Carregar();
 
             CarregarConfiguracoes();
         }
@@ -26,17 +29,37 @@ namespace GrafhoGameHub.View {
         // =====================================================
 
         private void CarregarConfiguracoes() {
-            ConfiguracaoHub configuracao = _configuracaoService.Carregar();
+            ConfiguracaoHub c = _configuracao;
 
-            PastaJogosTextBox.Text = configuracao.PastaJogos;
-            SenhaBox.Password = configuracao.SenhaSaida;
+            MaquinaTexto.Text = MaquinaService.Identificador;
+            PastaJogosTextBox.Text = c.PastaJogos;
+            SenhaBox.Password = c.SenhaSaida;
+
+            ModoAdminCheck.IsChecked = c.ModoAdmin;
+            BloquearAtalhosCheck.IsChecked = c.BloquearAtalhos;
+            BloquearGerenciadorCheck.IsChecked = c.BloquearGerenciadorTarefas;
+            ManterNaFrenteCheck.IsChecked = c.ManterNaFrente;
+            ReabrirCheck.IsChecked = c.ReabrirSeFechar;
+            IniciarWindowsCheck.IsChecked = c.IniciarComWindows;
+            ImpedirSuspensaoCheck.IsChecked = c.ImpedirSuspensao;
+
+            ProxyEnderecoBox.Text = c.ProxyEndereco;
+            ProxyUsuarioBox.Text = c.ProxyUsuario;
+            ProxySenhaBox.Password = RedeService.LerSenhaProxy(c);
+            (c.ProxyModo switch { "manual" => ProxyManual, "nenhum" => ProxyNenhum, _ => ProxyAuto }).IsChecked = true;
+
+            EnviarDadosCheck.IsChecked = c.EnviarDados;
+            SugerirAvaliacaoCheck.IsChecked = c.SugerirAvaliacao;
+            TesteABCheck.IsChecked = c.TesteAB;
+            MinutosOciosoBox.Text = c.MinutosParaOcioso.ToString();
 
             AtualizacaoService atualizacao = new AtualizacaoService();
-            VersaoTexto.Text = $"versão {atualizacao.VersaoAtual}" + (atualizacao.Instalado ? "" : " (sem instalador)");
+            VersaoTexto.Text = $"Versão {atualizacao.VersaoAtual}"
+                               + (atualizacao.Instalado ? "" : " (sem instalador: não se atualiza)")
+                               + (AtualizacaoService.VersaoPronta is string nova ? $"  ·  v{nova} já baixada, esperando o modo ocioso" : "");
 
             Segredos segredos = SegredosService.Carregar();
             IFonteDrive? fonte = SincronizadorJogos.CriarFontePadrao();
-
             FonteDriveTexto.Text = string.IsNullOrWhiteSpace(segredos.DrivePastaId)
                 ? "Pasta do Drive não configurada (segredos.json)."
                 : $"{fonte?.Descricao}  ·  pasta {segredos.DrivePastaId}";
@@ -46,8 +69,16 @@ namespace GrafhoGameHub.View {
 
             if (!EnviadorDrive.Configurado) {
                 BotaoEnviar.IsEnabled = false;
-                StatusTexto.Text = "Para enviar jogos, falta o login do Google (OAuth) no segredos.json. Veja o README.";
             }
+
+            AtualizarPendentes();
+        }
+
+        private void AtualizarPendentes() {
+            bool scriptOk = !string.IsNullOrWhiteSpace(SegredosService.Carregar().ScriptUrl);
+            PendentesTexto.Text = scriptOk
+                ? $"Esperando envio: {_viewModel.AvaliacoesPendentes} avaliação(ões) e {_viewModel.EventosPendentes} registro(s) de uso. Sem internet, fica guardado e vai depois."
+                : "Envio para o Drive desligado: falta o ScriptUrl no segredos.json (veja o README). Tudo fica guardado na máquina.";
         }
 
         private void MostrarStatus(StatusSincronizacao status) {
@@ -55,6 +86,52 @@ namespace GrafhoGameHub.View {
             StatusProgresso.Visibility = Visibility.Visible;
             StatusProgresso.IsIndeterminate = status.Porcentagem == null;
             StatusProgresso.Value = status.Porcentagem ?? 0;
+        }
+
+        // =====================================================
+        // REDE / PROXY
+        // =====================================================
+
+        private void ModoProxy_Checked(object sender, RoutedEventArgs e) {
+            if (CamposProxy != null) {
+                CamposProxy.IsEnabled = ProxyManual.IsChecked == true;
+                CamposProxy.Opacity = CamposProxy.IsEnabled ? 1 : 0.4;
+            }
+        }
+
+        private void ProxyFaculdade_Click(object sender, RoutedEventArgs e) {
+            ProxyManual.IsChecked = true;
+            ProxyEnderecoBox.Text = RedeService.ProxyFaculdade;
+            RedeTexto.Text = "Digite o RA e a senha da faculdade e clique em Testar conexão (ou Salvar).";
+            ProxyUsuarioBox.Focus();
+        }
+
+        private void EsquecerLogin_Click(object sender, RoutedEventArgs e) {
+            ProxyUsuarioBox.Text = string.Empty;
+            ProxySenhaBox.Password = string.Empty;
+            ProxyAuto.IsChecked = true;
+            RedeTexto.Text = "Login apagado ao salvar. O hub volta a usar o proxy do Windows.";
+        }
+
+        private async void TestarConexao_Click(object sender, RoutedEventArgs e) {
+            if (_ocupado) {
+                return;
+            }
+
+            _ocupado = true;
+            RedeTexto.Text = "Testando…";
+
+            try {
+                // Testa com o que está na tela (sem salvar ainda).
+                RedeService.Aplicar(MontarConfiguracao());
+                var resultado = await RedeService.TestarAsync();
+                RedeTexto.Text = string.Join("   ·   ", resultado.Select(r => $"{(r.Ok ? "✔" : "✖")} {r.Nome}: {r.Detalhe}"));
+            } catch (Exception ex) {
+                RedeTexto.Text = "Falhou: " + ex.Message;
+            } finally {
+                RedeService.Aplicar(_configuracao); // volta ao salvo até clicar em Salvar
+                _ocupado = false;
+            }
         }
 
         // =====================================================
@@ -92,11 +169,7 @@ namespace GrafhoGameHub.View {
             BotaoEnviar.IsEnabled = false;
 
             try {
-                string resultado = await _viewModel.EnviarJogoParaDriveAsync(
-                    jogo,
-                    new Progress<StatusSincronizacao>(MostrarStatus));
-
-                StatusTexto.Text = resultado;
+                StatusTexto.Text = await _viewModel.EnviarJogoParaDriveAsync(jogo, new Progress<StatusSincronizacao>(MostrarStatus));
             } finally {
                 StatusProgresso.Visibility = Visibility.Collapsed;
                 BotaoEnviar.IsEnabled = true;
@@ -105,25 +178,41 @@ namespace GrafhoGameHub.View {
             }
         }
 
-        private async void ProcurarAtualizacao_Click(object sender, RoutedEventArgs e) {
-            AtualizacaoService atualizacao = new AtualizacaoService();
+        // =====================================================
+        // DADOS / ATUALIZAÇÃO
+        // =====================================================
 
-            if (!atualizacao.Instalado) {
-                StatusTexto.Text = "Atualização automática só funciona na versão instalada pelo Setup.";
+        private async void EnviarDados_Click(object sender, RoutedEventArgs e) {
+            if (_ocupado) {
                 return;
             }
 
-            try {
-                bool vaiReiniciar = await atualizacao.VerificarEAplicarAsync(
-                    new Progress<string>(t => StatusTexto.Text = t),
-                    CancellationToken.None);
+            _ocupado = true;
+            BotaoEnviarDados.IsEnabled = false;
+            StatusProgresso.Visibility = Visibility.Visible;
+            StatusProgresso.IsIndeterminate = true;
 
-                if (!vaiReiniciar) {
-                    StatusTexto.Text = $"Já está na versão mais nova ({atualizacao.VersaoAtual}).";
-                }
+            try {
+                StatusTexto.Text = await _viewModel.EnviarDadosAsync(new Progress<string>(t => StatusTexto.Text = t));
             } catch (Exception ex) {
-                StatusTexto.Text = "Não foi possível verificar: " + ex.Message;
+                StatusTexto.Text = "Não foi possível enviar: " + ex.Message;
+            } finally {
+                StatusProgresso.Visibility = Visibility.Collapsed;
+                BotaoEnviarDados.IsEnabled = true;
+                _ocupado = false;
+                AtualizarPendentes();
             }
+        }
+
+        private async void FocarAtualizacao_Click(object sender, RoutedEventArgs e) {
+            if (_ocupado) {
+                return;
+            }
+
+            // Fecha as configurações e mostra a tela de atualização em tela cheia.
+            Close();
+            string resultado = await _principal.FocarAtualizacaoAsync();
+            _viewModel.MostrarAviso(resultado);
         }
 
         // =====================================================
@@ -131,10 +220,7 @@ namespace GrafhoGameHub.View {
         // =====================================================
 
         private void SelecionarPasta_Click(object sender, RoutedEventArgs e) {
-            OpenFolderDialog janela = new OpenFolderDialog {
-                Title = "Selecione a pasta dos jogos",
-                Multiselect = false
-            };
+            OpenFolderDialog janela = new OpenFolderDialog { Title = "Selecione a pasta dos jogos", Multiselect = false };
 
             if (Directory.Exists(PastaJogosTextBox.Text)) {
                 janela.InitialDirectory = PastaJogosTextBox.Text;
@@ -145,31 +231,51 @@ namespace GrafhoGameHub.View {
             }
         }
 
-        private void Salvar_Click(object sender, RoutedEventArgs e) {
-            string pasta = PastaJogosTextBox.Text.Trim();
+        private ConfiguracaoHub MontarConfiguracao() {
+            ConfiguracaoHub c = _configuracao;
 
-            if (string.IsNullOrWhiteSpace(pasta)) {
+            string senha = string.IsNullOrWhiteSpace(SenhaBox.Password) ? ConfiguracaoService.SenhaPadrao : SenhaBox.Password;
+
+            return new ConfiguracaoHub {
+                PastaJogos = PastaJogosTextBox.Text.Trim(),
+                SenhaSaida = senha,
+
+                ModoAdmin = ModoAdminCheck.IsChecked == true,
+                BloquearAtalhos = BloquearAtalhosCheck.IsChecked == true,
+                BloquearGerenciadorTarefas = BloquearGerenciadorCheck.IsChecked == true,
+                ManterNaFrente = ManterNaFrenteCheck.IsChecked == true,
+                ReabrirSeFechar = ReabrirCheck.IsChecked == true,
+                IniciarComWindows = IniciarWindowsCheck.IsChecked == true,
+                ImpedirSuspensao = ImpedirSuspensaoCheck.IsChecked == true,
+
+                EnviarDados = EnviarDadosCheck.IsChecked == true,
+                SugerirAvaliacao = SugerirAvaliacaoCheck.IsChecked == true,
+                TesteAB = TesteABCheck.IsChecked == true,
+                MinutosParaOcioso = int.TryParse(MinutosOciosoBox.Text, out int m) ? Math.Clamp(m, 1, 120) : 5,
+
+                ProxyModo = ProxyManual.IsChecked == true ? "manual" : ProxyNenhum.IsChecked == true ? "nenhum" : "auto",
+                ProxyEndereco = ProxyEnderecoBox.Text.Trim(),
+                ProxyUsuario = ProxyUsuarioBox.Text.Trim(),
+                ProxySenhaProtegida = RedeService.ProtegerSenha(ProxySenhaBox.Password),
+
+                GerenciadorBloqueadoPeloHub = c.GerenciadorBloqueadoPeloHub
+            };
+        }
+
+        private void Salvar_Click(object sender, RoutedEventArgs e) {
+            if (string.IsNullOrWhiteSpace(PastaJogosTextBox.Text)) {
                 StatusTexto.Text = "Escolha uma pasta para os jogos.";
                 Animacoes.Tremer(PastaJogosTextBox);
                 return;
             }
 
             try {
-                Directory.CreateDirectory(pasta);
+                Directory.CreateDirectory(PastaJogosTextBox.Text.Trim());
 
-                string senha = SenhaBox.Password;
-
-                if (string.IsNullOrWhiteSpace(senha)) {
-                    senha = ConfiguracaoService.SenhaPadrao;
-                }
-
-                ConfiguracaoHub configuracao = new ConfiguracaoHub {
-                    PastaJogos = pasta,
-                    SenhaSaida = senha
-                };
-
-                _configuracaoService.Salvar(configuracao);
-                _viewModel.AplicarConfiguracoes(configuracao);
+                ConfiguracaoHub nova = MontarConfiguracao();
+                _configuracaoService.Salvar(nova);
+                _viewModel.AplicarConfiguracoes(nova);
+                _principal.ReaplicarTravas();
 
                 Close();
             } catch (Exception ex) {

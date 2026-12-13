@@ -18,13 +18,20 @@ namespace GrafhoGameHub.Service {
         public string OAuthClientId { get; set; } = string.Empty;
         public string OAuthClientSecret { get; set; } = string.Empty;
         public string SenhaMestre { get; set; } = string.Empty;
+
+        // Apps Script que grava avaliações e logs na pasta do Drive.
+        public string ScriptUrl { get; set; } = string.Empty;
+        public string ScriptToken { get; set; } = string.Empty;
     }
 
     public static class SegredosService {
+        // GRAFHO_PASTA_DADOS só serve para testes (simular outra máquina).
         public static string PastaDados { get; } =
-            Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "GrafhoGameHub");
+            Environment.GetEnvironmentVariable("GRAFHO_PASTA_DADOS") is { Length: > 0 } teste
+                ? teste
+                : Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "GrafhoGameHub");
 
         private static Segredos? _cache;
 
@@ -103,6 +110,8 @@ namespace GrafhoGameHub.Service {
             if (!string.IsNullOrWhiteSpace(origem.OAuthClientId)) destino.OAuthClientId = origem.OAuthClientId.Trim();
             if (!string.IsNullOrWhiteSpace(origem.OAuthClientSecret)) destino.OAuthClientSecret = origem.OAuthClientSecret.Trim();
             if (!string.IsNullOrWhiteSpace(origem.SenhaMestre)) destino.SenhaMestre = origem.SenhaMestre;
+            if (!string.IsNullOrWhiteSpace(origem.ScriptUrl)) destino.ScriptUrl = origem.ScriptUrl.Trim();
+            if (!string.IsNullOrWhiteSpace(origem.ScriptToken)) destino.ScriptToken = origem.ScriptToken.Trim();
         }
 
         // Aceita o link inteiro da pasta ou só o ID.

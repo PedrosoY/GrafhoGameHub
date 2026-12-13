@@ -351,4 +351,83 @@
         <Setter Property="BorderThickness" Value="0,4,0,0" />
         <Setter Property="ShowInTaskbar" Value="False" />
     </Style>
+
+    <!-- ================================================== -->
+    <!-- CAIXINHA (CheckBox)                                -->
+    <!-- ================================================== -->
+    <Style x:Key="Caixinha" TargetType="CheckBox">
+        <Setter Property="Foreground" Value="{StaticResource Texto}" />
+        <Setter Property="FontFamily" Value="{StaticResource FonteTexto}" />
+        <Setter Property="FontSize" Value="14" />
+        <Setter Property="Margin" Value="0,0,0,10" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="CheckBox">
+                    <Grid Background="Transparent">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border x:Name="Caixa" Width="20" Height="20" CornerRadius="3" BorderThickness="2"
+                                BorderBrush="{StaticResource TextoFraco}" Background="Transparent" VerticalAlignment="Top" Margin="0,1,0,0">
+                            <Path x:Name="Marca" Data="M 2,7 L 6,11 L 13,3" Stroke="{StaticResource Fundo}" StrokeThickness="2.4"
+                                  Width="12" Height="10" Stretch="Uniform" Opacity="0" RenderTransformOrigin="0.5,0.5">
+                                <Path.RenderTransform>
+                                    <ScaleTransform x:Name="EscalaMarca" ScaleX="0.4" ScaleY="0.4" />
+                                </Path.RenderTransform>
+                            </Path>
+                        </Border>
+                        <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Caixa" Property="BorderBrush" Value="{StaticResource Texto}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Caixa" Property="Background" Value="{StaticResource Destaque}" />
+                            <Setter TargetName="Caixa" Property="BorderBrush" Value="{StaticResource Destaque}" />
+                            <Setter TargetName="Marca" Property="Opacity" Value="1" />
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="EscalaMarca" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.25">
+                                            <DoubleAnimation.EasingFunction>
+                                                <BackEase Amplitude="0.8" EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                        <DoubleAnimation Storyboard.TargetName="EscalaMarca" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.25">
+                                            <DoubleAnimation.EasingFunction>
+                                                <BackEase Amplitude="0.8" EasingMode="EaseOut" />
+                                            </DoubleAnimation.EasingFunction>
+                                        </DoubleAnimation>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="EscalaMarca" Storyboard.TargetProperty="ScaleX" To="0.4" Duration="0:0:0.1" />
+                                        <DoubleAnimation Storyboard.TargetName="EscalaMarca" Storyboard.TargetProperty="ScaleY" To="0.4" Duration="0:0:0.1" />
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.35" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Título de seção nas configurações -->
+    <Style x:Key="TituloSecao" TargetType="TextBlock">
+        <Setter Property="FontFamily" Value="{StaticResource FonteTitulo}" />
+        <Setter Property="FontSize" Value="22" />
+        <Setter Property="Foreground" Value="{StaticResource Texto}" />
+        <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
 </ResourceDictionary>
