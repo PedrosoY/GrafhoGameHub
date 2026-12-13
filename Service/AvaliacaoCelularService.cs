@@ -20,7 +20,7 @@ namespace GrafhoGameHub.Service {
 
             return $"{s.ScriptUrl}{(s.ScriptUrl.Contains('?') ? '&' : '?')}acao=celular"
                    + $"&j={Uri.EscapeDataString(jogo.NomeGame)}&m={Uri.EscapeDataString(maquina)}&e={expira}"
-                   + $"&c={Uri.EscapeDataString(criterios)}&s={assinatura}";
+                   + $"&cr={Uri.EscapeDataString(criterios)}&s={assinatura}"; // "c" é reservado pelo Google
         }
 
         // 24 hex (96 bits) bastam e deixam o QR menos denso

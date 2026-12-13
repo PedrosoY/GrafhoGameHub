@@ -18,8 +18,8 @@
 //   TOKEN         = o mesmo do ScriptToken no segredos.json
 // Assim dá para colar este arquivo inteiro de novo sem perder nada.
 const CONFIG_ = PropertiesService.getScriptProperties();
-const PASTA_RAIZ_ID = CONFIG_.getProperty('PASTA_RAIZ_ID') || 'COLE_AQUI_O_ID_DA_PASTA_DO_DRIVE';
-const TOKEN = CONFIG_.getProperty('TOKEN') || 'TROQUE_POR_UM_TEXTO_SECRETO';
+const PASTA_RAIZ_ID = CONFIG_.getProperty('PASTA_RAIZ_ID') || '1RdVLmKADAyVAekBMWXBipJM_wdWx154G';
+const TOKEN = CONFIG_.getProperty('TOKEN') || 'GRAAAAAAAAAAAAAAAAAAAAAAAFOOOOOOOOOOOOOOOOOOBANANA';
 // ============================
 
 const PASTAS_PERMITIDAS = ['avaliacoes', 'logs'];
@@ -518,13 +518,14 @@ function limparAntigos_(jogo, manter) {
 }
 
 // ===== AVALIAR PELO CELULAR (QR code na janela de avaliação do hub) =====
+// Atenção: 'c' e 'sid' são nomes reservados pelo Google nas URLs do script (dão 'Página não encontrada').
 
 function assinar_(texto) {
   return Utilities.computeHmacSha256Signature(texto, TOKEN, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('').slice(0, 24);
 }
 
 function linkValido_(p) {
-  const texto = [p.j, p.m, p.e, p.c].join('|');
+  const texto = [p.j, p.m, p.e, p.cr].join('|');
   return p.j && p.m && Number(p.e) * 1000 > Date.now() && assinar_(texto) === String(p.s || '');
 }
 
@@ -541,13 +542,13 @@ function paginaCelular_(p) {
     return HtmlService.createHtmlOutput(topo + '<div class="ok">Este QR code expirou.<br><small>Abra a avaliação de novo no hub.</small></div></body></html>')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
-  const criterios = String(p.c || 'Nota').split(',').filter(String);
+  const criterios = String(p.cr || 'Nota').split(',').filter(String);
   let campos = '';
   criterios.forEach(function (c, i) {
     campos += '<div class="crit"><b>' + esc(c) + '</b><div class="est" data-i="' + i + '">'
       + [1, 2, 3, 4, 5].map(function (n) { return '<button type="button" data-n="' + n + '">★</button>'; }).join('') + '</div></div>';
   });
-  const dados = JSON.stringify({ j: p.j, m: p.m, e: p.e, c: p.c, s: p.s, v: p.v || '' }).replace(/</g, '\\u003c');
+  const dados = JSON.stringify({ j: p.j, m: p.m, e: p.e, cr: p.cr, s: p.s }).replace(/</g, '\\u003c');
   const html = topo + '<div id="form"><div class="sub">avalie pelo celular</div><h1>' + esc(p.j) + '</h1>' + campos
     + '<textarea id="com" placeholder="comentário (opcional)"></textarea><button id="enviar" disabled>ENVIAR AVALIAÇÃO</button></div>'
     + '<script>const D=' + dados + ';const notas=' + JSON.stringify(criterios.map(function () { return 0; })) + ';'
@@ -564,7 +565,7 @@ function paginaCelular_(p) {
 /** Chamada pela página do celular (google.script.run). Grava no mesmo formato das avaliações do hub. */
 function salvarAvaliacaoCelular(d) {
   if (!linkValido_(d)) return { ok: false, erro: 'Este QR code expirou. Abra a avaliação de novo no hub.' };
-  const criterios = String(d.c || 'Nota').split(',').filter(String);
+  const criterios = String(d.cr || 'Nota').split(',').filter(String);
   const notas = (d.notas || []).map(function (n) { return Math.max(0, Math.min(10, Number(n) || 0)); });
   if (!notas.some(function (n) { return n > 0; })) return { ok: false, erro: 'Dê pelo menos uma nota.' };
   const avaliacao = {
