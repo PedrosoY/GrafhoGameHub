@@ -196,6 +196,13 @@ namespace GrafhoGameHub.View {
             t.BeginAnimation(TranslateTransform.XProperty, Para(0, 600, Mola, 150, -60));
         }
 
+        // Vídeo: sem zoom (o vídeo já se mexe); só o nome entra.
+        public static void VitrineNome(UIElement nome) {
+            TranslateTransform t = Transformacao<TranslateTransform>(nome);
+            nome.BeginAnimation(UIElement.OpacityProperty, Para(1, 400, null, 150, 0));
+            t.BeginAnimation(TranslateTransform.XProperty, Para(0, 600, Mola, 150, -60));
+        }
+
         public static void PulsarChamada(UIElement chamada) {
             ScaleTransform escala = Transformacao<ScaleTransform>(chamada);
             DoubleAnimation pulso = new DoubleAnimation(1, 1.07, TimeSpan.FromMilliseconds(700)) {

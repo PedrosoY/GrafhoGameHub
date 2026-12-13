@@ -486,8 +486,7 @@ namespace GrafhoGameHub {
                 VideoVitrine.Visibility = Visibility.Visible;
                 VideoVitrine.Play();
                 TelemetriaService.Registrar("Vitrine", "Video", detalhes: jogo.NomeGame, dados: new() { ["video"] = Path.GetFileName(video) });
-                Animacoes.Vitrine(VideoVitrine, NomeVitrine);
-                VideoVitrine.BeginAnimation(UIElement.OpacityProperty, null);
+                Animacoes.VitrineNome(NomeVitrine);
                 VideoVitrine.Opacity = 0.75;
                 return;
             }
