@@ -413,7 +413,8 @@ namespace GrafhoGameHub.ViewModel {
                 SolicitarFocoJanelaPrincipal?.Invoke();
 
                 // Depois de jogar de verdade: sugere avaliar.
-                if (Configuracao.SugerirAvaliacao && !falhou && segundos >= 30) {
+                // jogou de verdade (15 s ou mais): quem só abriu e fechou não é incomodado
+                if (Configuracao.SugerirAvaliacao && !falhou && segundos >= 15) {
                     AbrirAvaliacao(sugerida: true);
                 } else {
                     SolicitarTelaPrincipal?.Invoke();
