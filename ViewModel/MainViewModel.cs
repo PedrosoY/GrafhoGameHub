@@ -1,3 +1,4 @@
+using System.Text;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -315,12 +316,26 @@ namespace GrafhoGameHub.ViewModel {
                 JogoEmExecucao = true;
                 TelemetriaService.Registrar("Jogo", "Jogo iniciado", jogo.NomeGame, dados: new() { ["capa"] = jogo.CapaNome });
 
+                // Jogo de navegador: roda dentro do hub, em tela cheia.
+                if (jogo.EhJogoNavegador) {
+                    if (AbrirJogoNavegador != null) {
+                        await AbrirJogoNavegador(executavel);
+                    }
+
+                    return;
+                }
+
                 // O jogo ganha a máquina: hub com prioridade baixa enquanto isso.
                 DefinirPrioridadeHub(ProcessPriorityClass.BelowNormal);
 
+                // Jogos Unity: pede tela cheia já na abertura.
+                string pastaExe = Path.GetDirectoryName(executavel)!;
+                bool unity = File.Exists(Path.Combine(pastaExe, "UnityPlayer.dll"));
+
                 _processoJogoAtual = Process.Start(new ProcessStartInfo {
                     FileName = executavel,
-                    WorkingDirectory = Path.GetDirectoryName(executavel)!,
+                    WorkingDirectory = pastaExe,
+                    Arguments = unity ? "-screen-fullscreen 1 -window-mode borderless" : string.Empty,
                     UseShellExecute = true
                 });
 
@@ -329,6 +344,8 @@ namespace GrafhoGameHub.ViewModel {
                 }
 
                 await WindowFocusService.DarFocoAoProcesso(_processoJogoAtual);
+
+                _pastaJogoAtual = Path.GetDirectoryName(executavel);
 
                 // Amostra memória/CPU do jogo a cada 5 s (dado útil para os devs).
                 while (!_processoJogoAtual.HasExited) {
@@ -343,6 +360,19 @@ namespace GrafhoGameHub.ViewModel {
                 }
 
                 try { codigoSaida = _processoJogoAtual.ExitCode; } catch { }
+
+                // Jogo que abre por um "lançador" (o .exe fecha e abre outro):
+                // continua esperando enquanto houver programa rodando da pasta do jogo.
+                while (true) {
+                    List<Process> restantes = ProcessosDaPasta(_pastaJogoAtual);
+                    restantes.ForEach(p => p.Dispose());
+
+                    if (restantes.Count == 0) {
+                        break;
+                    }
+
+                    await Task.Delay(500);
+                }
             } catch (Exception ex) {
                 erro = ex.Message;
                 SolicitarMensagem?.Invoke($"Não foi possível iniciar o jogo. {ex.Message}");
@@ -361,6 +391,7 @@ namespace GrafhoGameHub.ViewModel {
                 });
 
                 _processoJogoAtual = null;
+                _pastaJogoAtual = null;
                 JogoEmExecucao = false;
                 DefinirPrioridadeHub(ProcessPriorityClass.Normal);
 
@@ -382,18 +413,93 @@ namespace GrafhoGameHub.ViewModel {
             }
         }
 
+        // Abre o jogo .html em tela cheia; termina quando a janela fecha.
+        public Func<string, Task>? AbrirJogoNavegador { get; set; }
+        public Action? FecharJogoNavegador { get; set; }
+
         public void EncerrarJogoAtual() {
-            if (_processoJogoAtual == null || _processoJogoAtual.HasExited) {
+            if (!JogoEmExecucao) {
                 return;
             }
 
-            try {
-                _encerradoComEsc = true;
-                _processoJogoAtual.Kill(entireProcessTree: true);
-            } catch (Exception ex) {
-                TelemetriaService.Registrar("Erro", "Erro ao encerrar jogo", JogoSelecionado?.NomeGame, ex.Message);
+            _encerradoComEsc = true;
+
+            if (JogoSelecionado?.EhJogoNavegador == true && _processoJogoAtual == null) {
+                FecharJogoNavegador?.Invoke();
+                return;
             }
+            DefinirPrioridadeHub(ProcessPriorityClass.Normal);
+
+            Process? principal = _processoJogoAtual;
+            string? pasta = _pastaJogoAtual;
+            string? nome = JogoSelecionado?.NomeGame;
+
+            // Fecha em segundo plano: a tela do hub não espera.
+            _ = Task.Run(() => {
+                try {
+                    if (principal != null && !principal.HasExited) {
+                        principal.Kill(); // o principal primeiro (rápido)
+                    }
+                } catch (Exception ex) {
+                    TelemetriaService.Registrar("Erro", "Erro ao encerrar jogo", nome, ex.Message);
+                }
+
+                // Depois o que o jogo abriu por fora (lançador → jogo de verdade).
+                foreach (Process p in ProcessosDaPasta(pasta)) {
+                    try { p.Kill(); } catch { }
+                    p.Dispose();
+                }
+            });
         }
+
+        private string? _pastaJogoAtual;
+
+        // Programas rodando a partir da pasta do jogo (menos o próprio hub).
+        // Lê só o caminho do .exe (rápido), sem abrir os módulos de cada processo.
+        private static List<Process> ProcessosDaPasta(string? pasta) {
+            List<Process> achados = new();
+
+            if (string.IsNullOrEmpty(pasta)) {
+                return achados;
+            }
+
+            string raiz = Path.GetFullPath(pasta).TrimEnd('\\') + "\\";
+            int meuId = Environment.ProcessId;
+            StringBuilder caminho = new(1024);
+
+            foreach (Process p in Process.GetProcesses()) {
+                bool achou = false;
+
+                if (p.Id != meuId && p.Id > 4) {
+                    IntPtr h = OpenProcess(0x1000 /* QUERY_LIMITED_INFORMATION */, false, p.Id);
+
+                    if (h != IntPtr.Zero) {
+                        int tamanho = caminho.Capacity;
+                        caminho.Clear();
+                        achou = QueryFullProcessImageName(h, 0, caminho, ref tamanho)
+                                && caminho.ToString().StartsWith(raiz, StringComparison.OrdinalIgnoreCase);
+                        CloseHandle(h);
+                    }
+                }
+
+                if (achou) {
+                    achados.Add(p);
+                } else {
+                    p.Dispose();
+                }
+            }
+
+            return achados;
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern IntPtr OpenProcess(int acesso, bool herdar, int id);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern bool QueryFullProcessImageName(IntPtr h, int flags, StringBuilder texto, ref int tamanho);
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern bool CloseHandle(IntPtr h);
 
         // =====================================================
         // AVALIAÇÃO

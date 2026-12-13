@@ -357,6 +357,12 @@ namespace GrafhoGameHub.Service {
                 }
 
 
+                // Sem .exe: pode ser um jogo de navegador (.html).
+                // jogo.ini "Executavel=meujogo.html" também funciona.
+                if (executavelEncontrado == null) {
+                    executavelEncontrado = EncontrarJogoHtml(pastaDoJogo, configuracoes);
+                }
+
                 if (executavelEncontrado != null) {
                     jogo.ExecutavelGame =
                         executavelEncontrado;
@@ -630,7 +636,9 @@ namespace GrafhoGameHub.Service {
                 }
 
 
-                if (htmlEncontrado != null) {
+                // (se o "index.html" é o próprio jogo, não vira a página de descrição)
+                if (htmlEncontrado != null &&
+                    !string.Equals(htmlEncontrado, jogo.ExecutavelGame, StringComparison.OrdinalIgnoreCase)) {
                     jogo.HtmlGame =
                         htmlEncontrado;
                 }
@@ -669,6 +677,22 @@ namespace GrafhoGameHub.Service {
         // =====================================================
         // IGNORAR EXECUTÁVEIS
         // =====================================================
+
+        // Jogo de navegador: um .html na pasta principal do jogo
+        // (que não seja a página de descrição informada em "Html").
+        private static string? EncontrarJogoHtml(string pastaDoJogo, Dictionary<string, string> configuracoes) {
+            configuracoes.TryGetValue("Html", out string? descricao);
+
+            List<string> candidatos = Directory
+                .GetFiles(pastaDoJogo, "*.htm*", SearchOption.TopDirectoryOnly)
+                .Where(c => c.EndsWith(".html", StringComparison.OrdinalIgnoreCase) || c.EndsWith(".htm", StringComparison.OrdinalIgnoreCase))
+                .Where(c => string.IsNullOrWhiteSpace(descricao) ||
+                            !string.Equals(Path.GetFileName(c), Path.GetFileName(descricao), StringComparison.OrdinalIgnoreCase))
+                .OrderBy(c => Path.GetFileName(c).Equals("index.html", StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ToList();
+
+            return candidatos.FirstOrDefault();
+        }
 
         private bool ExecutavelDeveSerIgnorado(
             string caminhoExecutavel) {

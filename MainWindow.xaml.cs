@@ -61,6 +61,12 @@ namespace GrafhoGameHub {
 
             _kioskKeyboardService.Iniciar();
             _kioskKeyboardService.EscPressionadoTresVezes += EncerrarJogoComEsc;
+            // Enquanto um jogo roda, liga também a leitura de reserva do ESC.
+            ViewModel.PropertyChanged += (_, ev) => {
+                if (ev.PropertyName == nameof(MainViewModel.JogoEmExecucao)) {
+                    _kioskKeyboardService.VigiarEsc = ViewModel.JogoEmExecucao;
+                }
+            };
 
             AtualizacaoService.AntesDeReiniciar += () => Dispatcher.Invoke(() => {
                 _podeFechar = true;
@@ -84,6 +90,8 @@ namespace GrafhoGameHub {
             vm.SolicitarTelaPrincipal += AbrirTelaPrincipal;
             vm.SolicitarMensagem += MostrarMensagem;
             vm.SolicitarFocoJanelaPrincipal += DarFocoAoHub;
+            vm.AbrirJogoNavegador = AbrirJogoNavegadorAsync;
+            vm.FecharJogoNavegador = () => _janelaJogoNavegador?.Close();
             vm.JogoEmExecucaoMudou += JogoEmExecucaoMudou;
 
             CarregarJogoSelecionado(vm);
@@ -158,6 +166,24 @@ namespace GrafhoGameHub {
         }
 
         // As duas WebView2 (página do jogo e abertura) precisam das MESMAS opções.
+        // =====================================================
+        // JOGO DE NAVEGADOR (.html) EM TELA CHEIA
+        // =====================================================
+
+        private JogoNavegadorWindow? _janelaJogoNavegador;
+
+        private Task AbrirJogoNavegadorAsync(string arquivo) {
+            TaskCompletionSource fim = new();
+            _janelaJogoNavegador = new JogoNavegadorWindow(arquivo, PropriedadesNavegador()) { Owner = this };
+            _janelaJogoNavegador.Closed += (_, _) => {
+                _janelaJogoNavegador = null;
+                fim.TrySetResult();
+            };
+            _janelaJogoNavegador.Show();
+            _janelaJogoNavegador.Activate();
+            return fim.Task;
+        }
+
         private CoreWebView2CreationProperties PropriedadesNavegador() {
             return new CoreWebView2CreationProperties {
                 UserDataFolder = Path.Combine(SegredosService.PastaDados, "WebView2"),
@@ -181,14 +207,20 @@ namespace GrafhoGameHub {
                 return c.Abertura;
             }
 
-            int v;
-            do {
-                v = Random.Shared.Next(1, QuantidadeAberturas + 1);
-            } while (v == c.UltimaAbertura);
+            // 0 = a própria página sorteia entre todas (as 6 + as feitas no editor),
+            // sem repetir a última, e avisa qual tocou ("v:N").
+            return 0;
+        }
 
-            c.UltimaAbertura = v;
-            try { servico.Salvar(c); } catch { }
-            return v;
+        private void GuardarUltimaAbertura(int v) {
+            try {
+                ConfiguracaoService servico = new ConfiguracaoService();
+                ConfiguracaoHub c = servico.Carregar();
+                c.UltimaAbertura = v;
+                servico.Salvar(c);
+                ViewModel.Configuracao.UltimaAbertura = v;
+            } catch {
+            }
         }
 
         // Toca a abertura por cima de tudo; volta quando acabar (ou pularem).
@@ -216,13 +248,23 @@ namespace GrafhoGameHub {
                 web.Settings.IsStatusBarEnabled = false;
 
                 TaskCompletionSource fim = new TaskCompletionSource();
-                void AoReceber(object? s, CoreWebView2WebMessageReceivedEventArgs a) => fim.TrySetResult();
+                void AoReceber(object? s, CoreWebView2WebMessageReceivedEventArgs a) {
+                    string msg = a.TryGetWebMessageAsString() ?? "";
+
+                    if (msg.StartsWith("v:") && int.TryParse(msg[2..], out int tocada)) {
+                        versao = tocada;
+                        GuardarUltimaAbertura(tocada);
+                        return;
+                    }
+
+                    fim.TrySetResult();
+                }
                 web.WebMessageReceived += AoReceber;
 
-                web.Navigate($"{new Uri(arquivo).AbsoluteUri}?hub=1&v={versao}&som={(som ? 1 : 0)}");
+                web.Navigate($"{new Uri(arquivo).AbsoluteUri}?hub=1&v={versao}&ult={ViewModel.Configuracao.UltimaAbertura}&som={(som ? 1 : 0)}");
                 AberturaWeb.Focus();
 
-                await Task.WhenAny(fim.Task, Task.Delay(TimeSpan.FromSeconds(14)));
+                await Task.WhenAny(fim.Task, Task.Delay(TimeSpan.FromSeconds(25)));
 
                 web.WebMessageReceived -= AoReceber;
                 web.Navigate("about:blank"); // para o som
@@ -343,14 +385,8 @@ namespace GrafhoGameHub {
                 Animacoes.Pulsar(EnvoltorioJogar);
             }
 
-            try {
-                if (_webViewPronto) {
-                    GameWebView.CoreWebView2.MemoryUsageTargetLevel = rodando
-                        ? CoreWebView2MemoryUsageTargetLevel.Low
-                        : CoreWebView2MemoryUsageTargetLevel.Normal;
-                }
-            } catch {
-            }
+            // (Antes o navegador interno ia para "pouca memória" durante o jogo,
+            // mas na volta ele recarregava tudo e o hub travava uns segundos.)
         }
 
         // =====================================================
@@ -689,9 +725,12 @@ namespace GrafhoGameHub {
         // =====================================================
 
         private void EncerrarJogoComEsc() {
-            Dispatcher.BeginInvoke(() => {
+            // Prioridade máxima: o hub aparece NA HORA por cima do jogo,
+            // e o jogo é fechado em segundo plano (sem travar a tela).
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, () => {
                 if (ViewModel.JogoEmExecucao) {
                     ViewModel.EncerrarJogoAtual();
+                    DarFocoAoHub();
                 }
             });
         }

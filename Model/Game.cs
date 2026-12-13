@@ -9,6 +9,11 @@ namespace GrafhoGameHub.Model {
 
         public string ExecutavelGame { get; set; } = string.Empty;
 
+        // Jogo de navegador (.html): abre dentro do hub, em tela cheia.
+        public bool EhJogoNavegador =>
+            ExecutavelGame.EndsWith(".html", StringComparison.OrdinalIgnoreCase) ||
+            ExecutavelGame.EndsWith(".htm", StringComparison.OrdinalIgnoreCase);
+
         private string? _iconeGame;
 
         // Capa mostrada agora (no teste A/B muda a cada rodada).

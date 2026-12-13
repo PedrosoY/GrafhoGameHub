@@ -2,23 +2,9 @@
 <html lang="pt-br">
 <head>
 <meta charset="utf-8">
-<title>GRAFHO · 5 aberturas</title>
+<title>GRAFHO · aberturas</title>
+<link rel="stylesheet" href="motor.css">
 <style>
-  :root { --ciano: #16c6f2; }
-  html, body { margin: 0; height: 100%; background: #05070a; overflow: hidden; font-family: "Segoe UI", system-ui, sans-serif; }
-  #fundo { position: fixed; inset: 0; background: radial-gradient(ellipse at 50% 45%, #0b2633 0%, #05070a 60%); opacity: 0; }
-  canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  #camera { position: fixed; inset: 0; display: grid; place-items: center; }
-  svg#logo { width: min(82vw, 1200px); overflow: visible; }
-  svg circle, svg .giro { transform-box: fill-box; transform-origin: center; }
-  #tudo { transform-box: view-box; transform-origin: 640px 125px; }
-  #espada { transform-box: fill-box; transform-origin: center; }
-  .lin { fill: none; stroke-linecap: round; stroke-dasharray: 1; stroke-dashoffset: 0; }
-  .txt { fill: var(--ciano); font-family: "Century Gothic", "Futura", "Avenir Next", "Segoe UI", sans-serif; font-weight: 300; }
-  #tGrafho { stroke: var(--ciano); stroke-width: 2.5; stroke-opacity: 0; stroke-dasharray: 2200; }
-  #risco { fill: none; stroke: var(--ciano); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; }
-  #rCorte { transform-box: fill-box; transform-origin: left center; }
-  #flash { position: fixed; inset: 0; background: #e8fbff; opacity: 0; pointer-events: none; }
   #legenda { position: fixed; top: 18px; left: 22px; color: #6f8a96; font-size: 14px; letter-spacing: .04em; }
   #legenda b { color: #dff6ff; font-weight: 600; font-size: 18px; display: block; margin-bottom: 2px; }
   #barra { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; justify-content: center; padding: 16px; background: linear-gradient(transparent, #000d); }
@@ -31,677 +17,573 @@
 <div id="fundo"></div>
 <canvas id="cv"></canvas>
 <div id="camera"><svg id="logo" viewBox="-60 -90 1400 420"></svg></div>
+<canvas id="cvTopo"></canvas>
 <div id="flash"></div>
 <div id="saida" style="position:fixed;inset:0;background:#111214;opacity:0;pointer-events:none"></div>
 <div id="legenda"></div>
 <div id="barra">
-  <button data-v="1">1 · Traço</button>
-  <button data-v="2">2 · Encaixe</button>
-  <button data-v="3">3 · Constelação</button>
-  <button data-v="4">4 · Ignição</button>
-  <button data-v="5">5 · Corte</button>
-  <button data-v="6">6 · Lâmina</button>
+  <button data-v="1">1 · Duelo</button>
+  <button data-v="2">2 · Névoa</button>
+  <button data-v="3">3 · Núcleo</button>
+  <button data-v="4">4 · Fitas</button>
+  <button data-v="5">5 · Cubinho</button>
+  <button data-v="6">6 · Pesadelo</button>
   <button id="repetir">↻ Repetir</button>
   <button id="som">🔊 Som ligado</button>
 </div>
 
+<script src="motor.js"></script>
+<script src="minhas-aberturas.js"></script>
 <script>
 // =====================================================
-// LOGO (redesenhada em vetor a partir do PNG)
-// =====================================================
-const NOS = {
-  A: [92, 41, '#1aa9d8', 8],   B: [168, 89, '#1597c6', 8],   C: [203, 172, '#0b5d7d', 8.5],
-  D: [32, 205, '#0b5d7d', 8.5], E: [193, 68, '#20bfe9', 7.5], F: [212, 51, '#1290bd', 8.5],
-  P: [-4, 238, '#0a5878', 6.5], G: [262, 8, '#22c4ec', 8],   H: [162, 32, '#22c4ec', 8],   I: [224, 103, '#22c4ec', 8]
-};
-const ESCUDO = [['A', 'D'], ['A', 'B'], ['A', 'C'], ['D', 'C'], ['B', 'C']];
-const PUNHO = [['H', 'F'], ['H', 'E'], ['F', 'I'], ['E', 'I']];
-const PONTA = [-4, 238];
-const EIXO = [0.757, -0.653]; // direção da lâmina (ponta -> cabo)
-
-const svg = document.getElementById('logo');
-const $ = s => svg.querySelector(s);
-const $$ = s => [...svg.querySelectorAll(s)];
-
-function linha(a, b, cor, cls) {
-  const [x1, y1] = NOS[a], [x2, y2] = NOS[b];
-  return `<line class="lin ${cls}" id="l${a}${b}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" pathLength="1" stroke="${cor}" stroke-width="4.5"/>`;
-}
-function no(n) {
-  const [x, y, cor, r] = NOS[n];
-  return `<circle class="no" id="n${n}" cx="${x}" cy="${y}" r="${r}" fill="${cor}"/>`;
-}
-
-function montar() {
-  const raios = Array.from({ length: 14 }, (_, i) => {
-    const a = i / 14 * Math.PI * 2;
-    return `<line x1="640" y1="125" x2="${640 + Math.cos(a) * 1100}" y2="${125 + Math.sin(a) * 1100}" stroke="url(#gRaio)" stroke-width="${i % 2 ? 6 : 14}"/>`;
-  }).join('');
-  const [cx0, cy0] = [PONTA[0] - EIXO[0] * 900, PONTA[1] - EIXO[1] * 900];
-  const [cx1, cy1] = [PONTA[0] + EIXO[0] * 1200, PONTA[1] + EIXO[1] * 1200];
-
-  svg.innerHTML = `
-  <defs>
-    <linearGradient id="gEsp" gradientUnits="userSpaceOnUse" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8">
-      <stop offset="0" stop-color="#0a5878"/><stop offset=".55" stop-color="#0e6f93"/><stop offset="1" stop-color="#22c4ec"/>
-    </linearGradient>
-    <radialGradient id="gOrbe"><stop offset="0" stop-color="#ffffff"/><stop offset=".35" stop-color="#9ff0ff"/><stop offset="1" stop-color="#16c6f2" stop-opacity="0"/></radialGradient>
-    <linearGradient id="gRaio" gradientUnits="userSpaceOnUse" x1="640" y1="125" x2="1200" y2="125">
-      <stop offset="0" stop-color="#bff6ff"/><stop offset="1" stop-color="#16c6f2" stop-opacity="0"/>
-    </linearGradient>
-    <linearGradient id="gLaser" x1="0" x2="1"><stop offset="0" stop-color="#16c6f2" stop-opacity="0"/><stop offset=".8" stop-color="#bff6ff"/><stop offset="1" stop-color="#fff"/></linearGradient>
-    <linearGradient id="gRastro" gradientUnits="userSpaceOnUse" x1="-60" y1="0" x2="320" y2="0">
-      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#7fe6ff"/>
-    </linearGradient>
-    <filter id="brilho" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-    </filter>
-    <filter id="borrao" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="14"/></filter>
-    <clipPath id="clipTexto"><rect id="rCorte" x="280" y="-80" width="1060" height="400"/></clipPath>
-  </defs>
-
-  <g id="raios" class="giro" opacity="0">${raios}</g>
-  <circle id="orbe" cx="640" cy="125" r="60" fill="url(#gOrbe)" filter="url(#borrao)" opacity="0"/>
-  <line id="corte" class="lin" x1="${cx0}" y1="${cy0}" x2="${cx1}" y2="${cy1}" pathLength="1" stroke="#eaffff" stroke-width="10" filter="url(#brilho)" opacity="0"/>
-
-  <g id="tudo">
-    <g id="icone">
-      <g id="escudoLinhas">${ESCUDO.map(([a, b]) => linha(a, b, '#0d6788', 'esc')).join('')}</g>
-      <g id="espada">
-        <line class="lin" id="lamina" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8" pathLength="1" stroke="url(#gEsp)" stroke-width="4.5"/>
-        <line id="reflexo" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8" pathLength="1" stroke="#ffffff" stroke-width="5" stroke-linecap="round"
-              stroke-dasharray="0.07 1.3" stroke-dashoffset="1.2" filter="url(#brilho)" opacity="0"/>
-        ${PUNHO.map(([a, b]) => linha(a, b, '#1a9fcd', 'pun')).join('')}
-        ${['P', 'E', 'F', 'G', 'H', 'I'].map(no).join('')}
-      </g>
-      <g id="escudoNos">${['A', 'B', 'C', 'D'].map(no).join('')}</g>
-    </g>
-    <g id="texto" clip-path="url(#clipTexto)">
-      <text id="gR" class="txt" x="300" y="185" textLength="965" lengthAdjust="spacingAndGlyphs" font-size="232" style="fill:#ff2f6e;mix-blend-mode:screen" opacity="0">GRAFHO</text>
-      <text id="gB" class="txt" x="300" y="185" textLength="965" lengthAdjust="spacingAndGlyphs" font-size="232" style="fill:#2f7dff;mix-blend-mode:screen" opacity="0">GRAFHO</text>
-      <text id="tGrafho" class="txt" x="300" y="185" textLength="965" lengthAdjust="spacingAndGlyphs" font-size="232">GRAFHO</text>
-      <path id="risco" d="M748,126 C820,98 905,93 1005,86 S1190,82 1290,132" pathLength="1"/>
-      <text id="tSub" class="txt" x="302" y="257" textLength="950" lengthAdjust="spacingAndGlyphs" font-size="50">GAME RESEARCH ACADEMY - FHO</text>
-    </g>
-    <rect id="laser" x="0" y="-70" width="90" height="360" fill="url(#gLaser)" opacity="0"/>
-  </g>`;
-}
-
-// =====================================================
-// FERRAMENTAS
-// =====================================================
-const anim = (el, kf, o) => el.animate(kf, Object.assign({ fill: 'both', easing: 'cubic-bezier(.2,.8,.2,1)' }, o));
-const camera = document.getElementById('camera');
-const flashEl = document.getElementById('flash');
-const fundo = document.getElementById('fundo');
-let timers = [];
-const depois = (ms, f) => timers.push(setTimeout(f, ms));
-
-function desenhar(el, delay, dur, easing = 'ease-in-out') {
-  return anim(el, [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { delay, duration: dur, easing });
-}
-function pop(el, delay, dur = 450) {
-  return anim(el, [
-    { transform: 'scale(0)', opacity: 0 },
-    { transform: 'scale(1.8)', opacity: 1, offset: .55 },
-    { transform: 'scale(1)', opacity: 1 }
-  ], { delay, duration: dur });
-}
-function some(el, delay = 0) { return anim(el, [{ opacity: 0 }, { opacity: 0 }], { delay: 0, duration: 1 + delay, fill: 'none' }); }
-function flash(delay, forca = .9, dur = 650) {
-  anim(flashEl, [{ opacity: 0 }, { opacity: forca, offset: .08 }, { opacity: 0 }], { delay, duration: dur, easing: 'ease-out' });
-}
-function tremer(delay, forca = 14, dur = 520) {
-  const k = [0, -1, .8, -.6, .45, -.3, .15, 0].map((f, i) => ({ transform: `translate(${f * forca * (i % 2 ? 1 : -.6)}px, ${f * forca}px)` }));
-  anim(camera, k, { delay, duration: dur, easing: 'linear', fill: 'none' });
-}
-function onda(x, y, delay, escala = 28, cor = '#9feaff', dur = 900) {
-  const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
-  c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 10);
-  c.setAttribute('fill', 'none'); c.setAttribute('stroke', cor); c.setAttribute('stroke-width', 3);
-  c.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.appendChild(c);
-  anim(c, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(.3)', opacity: 1, offset: .05 }, { transform: `scale(${escala})`, opacity: 0 }], { delay, duration: dur, easing: 'cubic-bezier(.1,.7,.3,1)' });
-}
-function brilharNo(n, delay) {
-  anim($('#n' + n), [{ fill: '#ffffff', transform: 'scale(2.2)' }, { fill: NOS[n][2], transform: 'scale(1)' }], { delay, duration: 700, fill: 'none' });
-}
-function revelarTexto(delay, dur = 800) {
-  anim($('#rCorte'), [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { delay, duration: dur, easing: 'cubic-bezier(.6,0,.2,1)' });
-  anim($('#laser'), [
-    { transform: 'translateX(220px)', opacity: 0 },
-    { transform: 'translateX(260px)', opacity: 1, offset: .05 },
-    { transform: 'translateX(1290px)', opacity: 1, offset: .92 },
-    { transform: 'translateX(1320px)', opacity: 0 }
-  ], { delay, duration: dur, easing: 'cubic-bezier(.6,0,.2,1)' });
-}
-
-// =====================================================
-// PARTÍCULAS (canvas por cima)
-// =====================================================
-const cv = document.getElementById('cv'), cx = cv.getContext('2d');
-let P = [], estrelas = [], modoEstrelas = false, inicioEstrelas = 0, W = 0, H = 0;
-function ajustar() {
-  const d = devicePixelRatio || 1; W = innerWidth; H = innerHeight;
-  cv.width = W * d; cv.height = H * d; cx.setTransform(d, 0, 0, d, 0, 0);
-}
-addEventListener('resize', ajustar); ajustar();
-
-function tela(x, y) {
-  const p = svg.createSVGPoint(); p.x = x; p.y = y;
-  const r = p.matrixTransform(svg.getScreenCTM());
-  return [r.x, r.y];
-}
-function faiscas(x, y, n = 40, vel = 8, cor = '170,240,255') {
-  const [sx, sy] = tela(x, y);
-  for (let i = 0; i < n; i++) {
-    const a = Math.random() * Math.PI * 2, v = vel * (.25 + Math.random());
-    P.push({ x: sx, y: sy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, vida: 1, dec: .012 + Math.random() * .022, tam: 1 + Math.random() * 2.4, cor });
-  }
-}
-function iniciarEstrelas() {
-  estrelas = Array.from({ length: 420 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, z: Math.random() }));
-  modoEstrelas = true; inicioEstrelas = performance.now();
-}
-let ultimo = performance.now();
-function quadro(agora) {
-  const dt = Math.min(50, agora - ultimo); ultimo = agora;
-  cx.clearRect(0, 0, W, H);
-  cx.globalCompositeOperation = 'lighter';
-
-  if (modoEstrelas) {
-    const t = agora - inicioEstrelas;
-    const vel = (.02 + 1.4 * Math.exp(-t / 850)) * dt / 1000;
-    const f = Math.min(W, H) * .5;
-    for (const s of estrelas) {
-      const z0 = s.z; s.z -= vel;
-      if (s.z < .03) { s.z = 1; s.x = Math.random() * 2 - 1; s.y = Math.random() * 2 - 1; continue; }
-      const px = W / 2 + s.x * f / s.z, py = H / 2 + s.y * f / s.z;
-      const qx = W / 2 + s.x * f / z0, qy = H / 2 + s.y * f / z0;
-      const a = Math.min(1, (1 - s.z) * 1.3);
-      cx.strokeStyle = `rgba(120,215,255,${a})`; cx.lineWidth = (1 - s.z) * 2.4 + .3;
-      cx.beginPath(); cx.moveTo(qx, qy); cx.lineTo(px + .1, py); cx.stroke();
-    }
-  }
-
-  for (const p of P) {
-    p.x += p.vx; p.y += p.vy; p.vx *= .955; p.vy = p.vy * .955 + .06; p.vida -= p.dec;
-    cx.strokeStyle = `rgba(${p.cor},${Math.max(0, p.vida)})`; cx.lineWidth = p.tam;
-    cx.beginPath(); cx.moveTo(p.x - p.vx * 2.5, p.y - p.vy * 2.5); cx.lineTo(p.x, p.y); cx.stroke();
-  }
-  P = P.filter(p => p.vida > 0);
-  requestAnimationFrame(quadro);
-}
-requestAnimationFrame(quadro);
-
-// =====================================================
-// SOM (sintetizado, sem arquivos)
-// =====================================================
-let ac = null, mestre = null, somLigado = true, reverb = null;
-function prepararSom() {
-  if (!ac) {
-    ac = new AudioContext();
-    reverb = ac.createConvolver();
-    const len = ac.sampleRate * 2.6, b = ac.createBuffer(2, len, ac.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
-    reverb.buffer = b;
-    const molhado = ac.createGain(); molhado.gain.value = .45;
-    reverb.connect(molhado).connect(ac.destination);
-  }
-  if (mestre) { mestre.gain.setTargetAtTime(0, ac.currentTime, .05); }
-  mestre = ac.createGain(); mestre.gain.value = somLigado ? .9 : 0;
-  if (!ac.__comp) {
-    const comp = ac.createDynamicsCompressor();
-    comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 6; comp.attack.value = .003; comp.release.value = .25;
-    comp.connect(ac.destination); ac.__comp = comp;
-  }
-  mestre.connect(ac.__comp); mestre.connect(reverb);
-}
-const T = t => ac.currentTime + t;
-function env(g, t, ataque, vol, dur) {
-  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + ataque)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
-}
-function boom(t, f = 52, dur = 1.8, vol = .9) {
-  taiko(t, vol * .6, f * 1.2);
-  const o = ac.createOscillator(), g = ac.createGain();
-  o.frequency.setValueAtTime(f * 2.6, T(t)); o.frequency.exponentialRampToValueAtTime(f, T(t + .22));
-  env(g, t, .01, vol, dur); o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
-}
-function ruido(t, dur, f1, f2, vol = .4, q = 1.2) {
-  const n = ac.createBufferSource(), b = ac.createBuffer(1, ac.sampleRate * dur, ac.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  n.buffer = b; const fl = ac.createBiquadFilter(); fl.type = 'bandpass'; fl.Q.value = q;
-  fl.frequency.setValueAtTime(f1, T(t)); fl.frequency.exponentialRampToValueAtTime(f2, T(t + dur));
-  const g = ac.createGain(); env(g, t, dur * .5, vol, dur);
-  n.connect(fl).connect(g).connect(mestre); n.start(T(t));
-}
-function nota(t, f, dur = 1.5, vol = .15, tipo = 'triangle', ataque = .01) {
-  const o = ac.createOscillator(), g = ac.createGain(); o.type = tipo; o.frequency.value = f;
-  env(g, t, ataque, vol, dur); o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
-}
-function acorde(t, fs, dur = 3, vol = .08, tipo = 'sawtooth', ataque = .6) {
-  for (const f of fs) {
-    const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
-    o.type = tipo; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 14;
-    lp.type = 'lowpass'; lp.frequency.value = 1400;
-    env(g, t, ataque, vol, dur); o.connect(lp).connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
-  }
-}
-function metal(t, vol = .25) { clang(t, 640, vol * 2.2); }
-
-// ===== SONS ÉPICOS =====
-function painel(pan) { const p = ac.createStereoPanner(); p.pan.value = pan; return p; }
-function ruidoBuf(dur) {
-  const b = ac.createBuffer(1, Math.max(1, ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-  const n = ac.createBufferSource(); n.buffer = b; return n;
-}
-// lâmina cortando o ar: ruído com filtro que varre + leve assobio, atravessa o estéreo
-function whoosh(t, dur = .32, forca = .6, de = -.7, para = .7) {
-  const n = ruidoBuf(dur), bp = ac.createBiquadFilter(), g = ac.createGain(), pn = ac.createStereoPanner();
-  bp.type = 'bandpass'; bp.Q.value = 2.2;
-  bp.frequency.setValueAtTime(350, T(t)); bp.frequency.exponentialRampToValueAtTime(3800, T(t + dur * .55)); bp.frequency.exponentialRampToValueAtTime(900, T(t + dur));
-  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(forca, T(t + dur * .5)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
-  pn.pan.setValueAtTime(de, T(t)); pn.pan.linearRampToValueAtTime(para, T(t + dur));
-  n.connect(bp).connect(g).connect(pn).connect(mestre); n.start(T(t));
-  const o = ac.createOscillator(), go = ac.createGain(); o.type = 'sine';
-  o.frequency.setValueAtTime(700, T(t)); o.frequency.exponentialRampToValueAtTime(2200, T(t + dur * .5)); o.frequency.exponentialRampToValueAtTime(500, T(t + dur));
-  go.gain.setValueAtTime(.0001, T(t)); go.gain.exponentialRampToValueAtTime(forca * .08, T(t + dur * .5)); go.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
-  o.connect(go).connect(pn); o.start(T(t)); o.stop(T(t + dur + .05));
-}
-// choque de metal: parciais inarmônicos (sino/lâmina) + estalo inicial
-function clang(t, base = 620, vol = .5, pan = 0) {
-  const pn = painel(pan); pn.connect(mestre);
-  [[1, 1.4], [2.76, 1.1], [5.4, .8], [8.93, .55], [13.3, .35], [1.5, .9], [3.9, .7]].forEach(([r, d], i) => {
-    const o = ac.createOscillator(), g = ac.createGain();
-    o.type = 'sine'; o.frequency.value = base * r * (1 + (Math.random() - .5) * .006);
-    const v = vol / (1 + i * .9);
-    g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(v, T(t + .002)); g.gain.exponentialRampToValueAtTime(.0001, T(t + d * 1.6));
-    o.connect(g).connect(pn); o.start(T(t)); o.stop(T(t + d * 1.6 + .05));
-  });
-  const n = ruidoBuf(.09), hp = ac.createBiquadFilter(), g = ac.createGain();
-  hp.type = 'highpass'; hp.frequency.value = 2500;
-  g.gain.setValueAtTime(vol * 1.4, T(t)); g.gain.exponentialRampToValueAtTime(.0001, T(t + .09));
-  n.connect(hp).connect(g).connect(pn); n.start(T(t));
-}
-// tambor grande (taiko)
-function taiko(t, vol = 1, f = 62) {
-  const o = ac.createOscillator(), g = ac.createGain();
-  o.frequency.setValueAtTime(f * 2.4, T(t)); o.frequency.exponentialRampToValueAtTime(f, T(t + .09)); o.frequency.exponentialRampToValueAtTime(f * .7, T(t + .9));
-  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + .004)); g.gain.exponentialRampToValueAtTime(.0001, T(t + 1.1));
-  o.connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + 1.2));
-  const n = ruidoBuf(.18), lp = ac.createBiquadFilter(), gn = ac.createGain();
-  lp.type = 'lowpass'; lp.frequency.value = 900;
-  gn.gain.setValueAtTime(vol * .7, T(t)); gn.gain.exponentialRampToValueAtTime(.0001, T(t + .18));
-  n.connect(lp).connect(gn).connect(mestre); n.start(T(t));
-}
-// espada cravando no escudo: pancada grave + corpo de metal grosso + choque
-function escudo(t, vol = 1) {
-  taiko(t, vol, 48); taiko(t + .012, vol * .6, 95);
-  clang(t, 310, vol * .55); clang(t + .004, 905, vol * .3, .25);
-  const n = ruidoBuf(.5), lp = ac.createBiquadFilter(), g = ac.createGain();
-  lp.type = 'lowpass'; lp.frequency.setValueAtTime(4000, T(t)); lp.frequency.exponentialRampToValueAtTime(200, T(t + .5));
-  g.gain.setValueAtTime(vol * .8, T(t)); g.gain.exponentialRampToValueAtTime(.0001, T(t + .5));
-  n.connect(lp).connect(g).connect(mestre); n.start(T(t));
-}
-// "BRAAAM" de trailer: metais graves com filtro abrindo
-function braam(t, dur = 3, vol = .22) {
-  const lp = ac.createBiquadFilter(), g = ac.createGain(), ws = ac.createWaveShaper();
-  const curva = new Float32Array(1024); for (let i = 0; i < 1024; i++) { const x = i / 512 - 1; curva[i] = Math.tanh(x * 2.5); } ws.curve = curva;
-  lp.type = 'lowpass'; lp.Q.value = 3;
-  lp.frequency.setValueAtTime(180, T(t)); lp.frequency.exponentialRampToValueAtTime(1600, T(t + .35)); lp.frequency.exponentialRampToValueAtTime(400, T(t + dur));
-  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(vol, T(t + .06)); g.gain.exponentialRampToValueAtTime(vol * .6, T(t + dur * .6)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur));
-  ws.connect(lp).connect(g).connect(mestre);
-  [36.7, 36.9, 55, 73.4, 73.6, 110].forEach(f => {
-    const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = (Math.random() - .5) * 18;
-    o.connect(ws); o.start(T(t)); o.stop(T(t + dur + .05));
-  });
-}
-// subida tensa antes do impacto (ruído + tom subindo)
-function tensao(t, dur = 1.2, vol = .25) { subida(t, dur); ruido(t, dur, 200, 6000, vol, .7); }
-function subida(t, dur) {
-  const o = ac.createOscillator(), g = ac.createGain(), lp = ac.createBiquadFilter();
-  o.type = 'sawtooth'; o.frequency.setValueAtTime(60, T(t)); o.frequency.exponentialRampToValueAtTime(700, T(t + dur));
-  lp.type = 'lowpass'; lp.frequency.setValueAtTime(200, T(t)); lp.frequency.exponentialRampToValueAtTime(5000, T(t + dur));
-  g.gain.setValueAtTime(.0001, T(t)); g.gain.exponentialRampToValueAtTime(.18, T(t + dur)); g.gain.exponentialRampToValueAtTime(.0001, T(t + dur + .05));
-  o.connect(lp).connect(g).connect(mestre); o.start(T(t)); o.stop(T(t + dur + .1));
-}
-
-// =====================================================
-// 1 · TRAÇO — a logo se desenha como uma constelação
+// 1 · DUELO (ação) — a arma atira, o escudo segura, a espada
+// corta as balas; no fim um corte horizontal parte a arma e
+// a espada volta girando e encaixa. Câmera chega perto e sai.
 // =====================================================
 function v1() {
-  // linhas na ordem em que "a mão" desenharia
-  desenhar($('#lamina'), 200, 900, 'cubic-bezier(.5,0,.3,1)');
-  const seq = [['#lAD', 700], ['#lAB', 900], ['#lAC', 1050], ['#lDC', 1200], ['#lBC', 1350], ['#lHF', 1050], ['#lHE', 1150], ['#lFI', 1250], ['#lEI', 1350]];
-  seq.forEach(([s, d]) => desenhar($(s), d, 520));
-  const nos = { P: 180, D: 300, B: 600, E: 820, F: 900, G: 1050, A: 1150, H: 1250, C: 1550, I: 1650 };
-  Object.entries(nos).forEach(([n, d]) => pop($('#n' + n), d));
+  const tudo = $('#tudo');
+  const COR = '#ff5a2b', BALA = '#ff8a3d';
+  const BOCA = [-145, 122], ALVO = [62, 122];
 
-  anim($('#icone'), [{ filter: 'drop-shadow(0 0 0 #16c6f2)' }, { filter: 'drop-shadow(0 0 22px #16c6f2)', offset: .3 }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: 1950, duration: 1300, fill: 'none' });
+  // a arma (laranja, no mesmo estilo de pontos e linhas)
+  const arma = el('g', { id: 'arma' }, tudo, $('#icone'));
+  const cano = el('g', {}, arma), cabo = el('g', {}, arma);
+  [cano, cabo].forEach(g => { g.style.transformBox = 'fill-box'; g.style.transformOrigin = 'center'; });
+  const traco = { fill: 'none', stroke: COR, 'stroke-width': 5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' };
+  el('path', Object.assign({ d: 'M-340,104 L-150,104 L-150,140 L-340,140 Z M-300,104 L-282,86 L-202,86 L-186,104' }, traco), cano);
+  el('path', Object.assign({ d: 'M-300,140 L-322,196 L-292,196 L-264,140 M-252,140 L-242,162 L-222,162' }, traco), cabo);
+  [[-150, 104], [-150, 140], [-340, 104], [-340, 140], [-282, 86], [-202, 86]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 6, fill: COR }, cano));
+  [[-322, 196], [-292, 196]].forEach(([x, y]) => el('circle', { cx: x, cy: y, r: 6, fill: COR }, cabo));
+  const fogo = el('circle', { cx: BOCA[0] + 10, cy: BOCA[1], r: 16, fill: '#ffd28a', filter: 'url(#brilho)', opacity: 0 }, tudo);
+  anim(arma, [{ opacity: 0, transform: 'translateX(-80px)' }, { opacity: 1, transform: 'translateX(0px)' }], { delay: 200, duration: 500 });
 
-  const t = $('#tGrafho');
-  anim(t, [{ strokeDashoffset: 2200, strokeOpacity: 1, fillOpacity: 0 }, { strokeDashoffset: 0, strokeOpacity: 1, fillOpacity: 0 }], { delay: 1900, duration: 1500, easing: 'ease-in-out' });
-  anim(t, [{ fillOpacity: 0, strokeOpacity: 1 }, { fillOpacity: 1, strokeOpacity: 0 }], { delay: 3300, duration: 600 });
-  desenhar($('#risco'), 3500, 600, 'cubic-bezier(.6,0,.2,1)');
-  anim($('#tSub'), [{ opacity: 0, transform: 'translateY(16px)', letterSpacing: '12px' }, { opacity: 1, transform: 'none', letterSpacing: '0px' }], { delay: 3800, duration: 900 });
+  function disparo(t, grande = false) {
+    anim(arma, [{ transform: 'translateX(-18px)' }, { transform: 'translateX(0px)' }], { delay: t, duration: 150, fill: 'none', easing: 'ease-out' });
+    anim(fogo, [{ opacity: 1, transform: `scale(${grande ? 2.4 : 1.4})` }, { opacity: 0, transform: 'scale(.3)' }], { delay: t, duration: 140, fill: 'none' });
+    if (ac) tiro(t / 1000, grande ? .45 : .28);
+  }
+  function bala(x0, y0, x1, y1, delay, dur, r = 7) {
+    const a = Math.atan2(y1 - y0, x1 - x0) * 180 / Math.PI;
+    const g = el('g', { opacity: 0, filter: 'url(#brilho)' }, tudo);
+    el('line', { x1: -r * 5, y1: 0, x2: 0, y2: 0, stroke: BALA, 'stroke-width': r * .7, 'stroke-linecap': 'round', opacity: .55 }, g);
+    el('circle', { r, fill: '#ffe2c8', stroke: BALA, 'stroke-width': 3 }, g);
+    anim(g, [{ transform: `translate(${x0}px, ${y0}px) rotate(${a}deg)`, opacity: 1 }, { transform: `translate(${x1}px, ${y1}px) rotate(${a}deg)`, opacity: 1 }], { delay, duration: dur, easing: 'linear', fill: 'forwards' });
+    anim(g, [{ opacity: 0 }, { opacity: 0 }], { delay: delay + dur, duration: 1, fill: 'forwards' });
+    return g;
+  }
+  function partir(x, y, t, r = 7) {
+    [-1, 1].forEach(s => {
+      const h = el('path', { d: `M${-r},0 A${r},${r} 0 0 1 ${r},0 Z`, fill: '#ffe2c8', stroke: BALA, 'stroke-width': 2.5, opacity: 0 }, tudo);
+      anim(h, [
+        { transform: `translate(${x}px, ${y}px) rotate(${s < 0 ? 0 : 180}deg)`, opacity: 1 },
+        { transform: `translate(${x - 50}px, ${y + s * 110}px) rotate(${s < 0 ? -170 : 350}deg)`, opacity: 0 }
+      ], { delay: t, duration: 650, easing: 'cubic-bezier(.2,.7,.4,1)', fill: 'forwards' });
+    });
+    const corte = el('line', { x1: x - 10, y1: y - 45, x2: x + 10, y2: y + 45, stroke: '#ffffff', 'stroke-width': 4, class: 'lin', pathLength: 1, filter: 'url(#brilho)' }, tudo);
+    anim(corte, [{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1, offset: .3 }, { strokeDashoffset: 0, opacity: 0 }], { delay: t, duration: 300, fill: 'both' });
+    depois(t, () => faiscas(x, y, 22, 7, '255,190,120'));
+    if (ac) clang(t / 1000, 850 + Math.random() * 300, .22, -.2);
+  }
+
+  // 0) escudo aparece; câmera enquadra arma e escudo
+  mostrarEscudo(150);
+  anim(tudo, linhaDoTempo([
+    [0, { transform: focoEm(-40, 125, 1.7) }],
+    [2000, { transform: focoEm(-20, 125, 1.9), easing: 'cubic-bezier(.5,0,.3,1)' }],
+    [2400, { transform: focoEm(40, 125, 2.2) }],
+    [3650, { transform: focoEm(80, 125, 2.6), easing: 'cubic-bezier(.6,0,.3,1)' }],
+    [4100, { transform: focoEm(110, 125, 3.2), easing: 'cubic-bezier(.3,0,.2,1)' }],
+    [4500, { transform: focoEm(-50, 125, 1.55) }],
+    [5300, { transform: focoEm(-50, 125, 1.55), easing: 'cubic-bezier(.6,0,.3,1)' }],
+    [5900, { transform: IDENT }],
+    [6000, { transform: IDENT }]
+  ], 6000), { duration: 6000 , easing: 'linear' });
+
+  // 1) quatro tiros: o escudo segura e as balas ricocheteiam
+  [700, 1100, 1420, 1700].forEach((t, i) => {
+    disparo(t);
+    const y = ALVO[1] + (i % 2 ? 14 : -14);
+    bala(BOCA[0], BOCA[1], ALVO[0], y, t, 260);
+    const hit = t + 260;
+    bala(ALVO[0], y, -140, i % 2 ? 420 : -200, hit, 420, 6);
+    depois(hit, () => faiscas(ALVO[0], y, 26, 8, '255,200,140'));
+    onda(ALVO[0], y, hit, 9, '#ffb380', 500);
+    brilharNo(i % 2 ? 'D' : 'A', hit);
+    tremer(hit, 7, 220);
+    if (ac) clang(hit / 1000, 520 + i * 60, .3, -.3);
+  });
+
+  // 2) a espada entra e corta três tiros no meio
+  const esp = $('#espada');
+  const [px, py] = ao(260);
+  anim(esp, linhaDoTempo([
+    [0, { transform: pose(260, -300, -200), opacity: 0 }],
+    [2300, { transform: pose(260, -300, -200), opacity: 0, easing: 'ease-out' }],
+    [2620, { transform: pose(0, 0, -25), opacity: 1, easing: 'ease-in-out' }],
+    [2760, { transform: pose(0, 0, -30), easing: 'cubic-bezier(.7,0,.3,1)' }],
+    [2980, { transform: pose(0, 0, 105), easing: 'ease-in-out' }],
+    [3120, { transform: pose(0, 0, 112), easing: 'cubic-bezier(.7,0,.3,1)' }],
+    [3330, { transform: pose(0, 0, -25), easing: 'ease-in-out' }],
+    [3440, { transform: pose(0, 0, -32), easing: 'cubic-bezier(.7,0,.3,1)' }],
+    [3650, { transform: pose(0, 0, 105), easing: 'ease-in-out' }],
+    [4080, { transform: pose(0, 0, 160), easing: 'cubic-bezier(.8,0,.3,1)' }],   // prepara o golpe final
+    [4320, { transform: pose(1100, 0, 450), easing: 'linear' }],               // CORTE horizontal saindo pela direita
+    [4700, { transform: pose(1100, -250, 450), easing: 'cubic-bezier(.3,0,.2,1)' }],
+    [5350, { transform: pose(px, py, 720), easing: 'cubic-bezier(.85,0,1,.6)' }], // volta girando
+    [5550, { transform: pose(...ao(-14), 720), easing: 'ease-out' }],          // ENCAIXA
+    [5650, { transform: pose(...ao(4), 720), easing: 'ease-in-out' }],
+    [5760, { transform: pose(0, 0, 720), opacity: 1 }]
+  ], 5760), { duration: 5760 , easing: 'linear' });
+  [[2620, 2880], [2990, 3240], [3330, 3560]].forEach(([tiroT, cortaT]) => {
+    disparo(tiroT);
+    bala(BOCA[0], BOCA[1], 20, 122, tiroT, cortaT - tiroT);
+    partir(20, 122, cortaT);
+    if (ac) whoosh(cortaT / 1000 - .12, .25, .55, -.6, .6);
+  });
+
+  // 3) tiro carregado + corte horizontal que parte a arma
+  const carga = el('circle', { cx: BOCA[0] + 12, cy: BOCA[1], r: 14, fill: '#ffd28a', filter: 'url(#brilho)', opacity: 0 }, tudo);
+  anim(carga, [{ opacity: 0, transform: 'scale(.2)' }, { opacity: 1, transform: 'scale(2.2)', offset: .9 }, { opacity: 0, transform: 'scale(.2)' }], { delay: 3700, duration: 420, fill: 'none' });
+  disparo(4100, true);
+  bala(BOCA[0], BOCA[1], 40, 122, 4100, 150, 13);
+  partir(40, 122, 4250, 13);
+  const faixa = el('line', { x1: -700, y1: 122, x2: 1500, y2: 122, class: 'lin', pathLength: 1, stroke: '#eaffff', 'stroke-width': 12, filter: 'url(#brilho)', opacity: 0 }, tudo);
+  anim(faixa, [{ opacity: 1, strokeDashoffset: 1 }, { opacity: 1, strokeDashoffset: 0 }], { delay: 4120, duration: 200, easing: 'cubic-bezier(.7,0,.9,.5)', fill: 'forwards' });
+  anim(faixa, [{ opacity: 1, strokeWidth: 12 }, { opacity: 0, strokeWidth: 1 }], { delay: 4330, duration: 600, fill: 'forwards' });
+  anim(cano, [{ transform: 'translate(0px,0px) rotate(0deg)', opacity: 1 }, { transform: 'translate(-90px,-320px) rotate(-55deg)', opacity: 0 }], { delay: 4260, duration: 900, easing: 'cubic-bezier(.2,.6,.4,1)', fill: 'forwards' });
+  anim(cabo, [{ transform: 'translate(0px,0px) rotate(0deg)', opacity: 1 }, { transform: 'translate(-30px,360px) rotate(35deg)', opacity: 0 }], { delay: 4260, duration: 900, easing: 'cubic-bezier(.5,0,.8,.6)', fill: 'forwards' });
+  depois(4260, () => faiscas(-245, 122, 70, 12, '255,170,110'));
+  flash(4250, .45, 350); tremer(4250, 22, 550);
+
+  // 4) espada encaixa e o nome cai
+  const encaixe = 5550;
+  flash(encaixe, .6, 420); tremer(encaixe, 24, 560);
+  ['B', 'D'].forEach(n => brilharNo(n, encaixe));
+  onda(NOS.B[0], NOS.B[1], encaixe, 20); onda(NOS.D[0], NOS.D[1], encaixe + 40, 26);
+  depois(encaixe, () => { faiscas(NOS.B[0], NOS.B[1], 60, 11); faiscas(NOS.D[0], NOS.D[1], 45, 9); });
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 30px #16c6f2)' }, { filter: 'drop-shadow(0 0 3px #16c6f2)' }], { delay: encaixe, duration: 1300, fill: 'none' });
 
   if (ac) {
-    Object.values(nos).sort((a, b) => a - b).forEach((d, i) => nota(d / 1000, [330, 392, 440, 494, 587, 659, 740, 784, 880, 988][i], 1.2, .1, 'triangle'));
-    acorde(1.9, [196, 247, 294, 392], 3.5, .05);
-    boom(3.3, 48, 2, .5); nota(3.35, 1175, 2.4, .08, 'sine');
+    acorde(0, [73.4, 110, 146.8], 4.5, .05, 'sawtooth', 1.5);   // tensão de fundo
+    tensao(3.65, .45, .25);
+    whoosh(4.1, .3, 1, -.9, .9); escudo(4.26, .9); clang(4.26, 300, .4); // corte final + arma partida
+    whoosh(4.75, .45, .5, .8, -.6); whoosh(5.05, .35, .5, .6, -.4);
+    escudo(encaixe / 1000, 1.15);
   }
+  return nomeImpacto(6250);
 }
 
 // =====================================================
-// 2 · ENCAIXE — o escudo se monta e a espada balança e trava
+// 2 · NÉVOA (mistério) — voo lento por nuvens azuis com a
+// câmera inclinando, torres de luz sobem, mergulho rápido e
+// a logo aparece flutuando.
 // =====================================================
 function v2() {
-  ESCUDO.forEach(([a, b], i) => desenhar($('#l' + a + b), 150 + i * 90, 450));
-  ['A', 'D', 'B', 'C'].forEach((n, i) => pop($('#n' + n), 250 + i * 110));
+  fundo.style.background = 'linear-gradient(#01040c, #061640 55%, #0c2c6e)';
+  anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 1600 });
+  const nuvens = Array.from({ length: 50 }, () => ({ x: (Math.random() * 2 - 1) * 1.5, y: (Math.random() * 2 - 1) * .8 + .2, z: .15 + Math.random() * 1.7, r: .3 + Math.random() * .5, b: Math.random() }));
+  const torres = Array.from({ length: 11 }, (_, i) => ({ x: (i - 5) * .2 + (Math.random() - .5) * .08, z: 1 + Math.random() * .8, alvo: .45 + Math.random() * 1.2, atraso: 1500 + Math.random() * 1100 }));
+  const t0 = performance.now();
+  pintor = (c, agora, dt) => {
+    const t = agora - t0, f = Math.min(W, H) * .65;
+    let vel = .00007;
+    if (t > 3300) vel = Math.min(.0045, .00007 + (t - 3300) * .00001);
+    if (t > 4100) vel = Math.max(.00004, .0045 - (t - 4100) * .00002);
+    c.save(); c.translate(W / 2, H / 2); c.rotate(Math.sin(t / 2400) * .08);
+    for (const n of nuvens) {
+      n.z -= vel * dt;
+      if (n.z < .08) { n.z = 1.85; n.x = (Math.random() * 2 - 1) * 1.5; }
+      const px = n.x * f / n.z, py = n.y * f / n.z, r = n.r * f / n.z;
+      const a = Math.min(.42, (1.85 - n.z) * .3) * (n.z < .3 ? n.z / .3 : 1);
+      const g = c.createRadialGradient(px, py, 0, px, py, r);
+      g.addColorStop(0, `rgba(${100 + n.b * 90 | 0},${150 + n.b * 70 | 0},255,${a})`); g.addColorStop(1, 'rgba(20,60,170,0)');
+      c.fillStyle = g; c.beginPath(); c.arc(px, py, r, 0, 7); c.fill();
+    }
+    for (const tr of torres) {
+      if (t < tr.atraso || t > 4250) continue;
+      tr.z -= vel * dt * .8;
+      const k = Math.min(1, (t - tr.atraso) / 900), h = tr.alvo * (1 - Math.pow(1 - k, 3));
+      const w = .07 * f / tr.z, px = tr.x * f / tr.z, base = .6 * f / tr.z, topo = base - h * f / tr.z;
+      const g = c.createLinearGradient(0, topo, 0, base);
+      g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(1, 'rgba(150,200,255,0)');
+      c.fillStyle = g; c.fillRect(px - w / 2, topo, w, base - topo);
+    }
+    c.restore();
+  };
 
-  const [ux, uy] = EIXO, p = d => `translate(${ux * d}px, ${uy * d}px)`;
-  anim($('#espada'), [
-    { transform: `${p(520)} rotate(-50deg)`, opacity: 0, easing: 'ease-out' },
-    { transform: `${p(300)} rotate(28deg)`, opacity: 1, offset: .16, easing: 'ease-in-out' },
-    { transform: `${p(250)} rotate(-17deg)`, offset: .34, easing: 'ease-in-out' },
-    { transform: `${p(220)} rotate(10deg)`, offset: .5, easing: 'ease-in-out' },
-    { transform: `${p(205)} rotate(-5deg)`, offset: .63, easing: 'ease-in-out' },
-    { transform: `${p(198)} rotate(0deg)`, offset: .74, easing: 'cubic-bezier(.75,0,1,.7)' },
-    { transform: `${p(-14)} rotate(0deg)`, offset: .88, easing: 'ease-out' },
-    { transform: `${p(5)} rotate(0deg)`, offset: .94, easing: 'ease-in-out' },
-    { transform: `${p(0)} rotate(0deg)`, opacity: 1 }
-  ], { delay: 600, duration: 2700, easing: 'linear' });
-
-  const impacto = 600 + .88 * 2700;
-  flash(impacto, .55, 500); tremer(impacto, 16);
-  ['B', 'D'].forEach(n => brilharNo(n, impacto));
-  onda(NOS.B[0], NOS.B[1], impacto, 22); onda(NOS.D[0], NOS.D[1], impacto + 60, 30);
-  depois(impacto, () => { faiscas(NOS.B[0], NOS.B[1], 45, 9); faiscas(NOS.D[0], NOS.D[1], 35, 7); });
-  anim($('#icone'), [{ filter: 'drop-shadow(0 0 26px #16c6f2)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: impacto, duration: 1200, fill: 'none' });
-
-  revelarTexto(impacto + 250, 900);
-  desenhar($('#risco'), impacto + 1000, 500);
-  some($('#risco'), impacto + 1000);
+  // a logo surge depois do mergulho, flutuando
+  const surge = 4200;
+  flash(surge - 100, .95, 900);
+  anim($('#tudo'), [{ transform: 'scale(1.35)', opacity: 0 }, { transform: 'scale(1.35)', opacity: 1, offset: .01 }, { transform: 'scale(1)', opacity: 1 }], { delay: surge, duration: 3200, easing: 'cubic-bezier(.15,.6,.25,1)' });
+  const linhas = ['#lamina', ...ESCUDO.map(([a, b]) => `#l${a}${b}`), ...PUNHO.map(([a, b]) => `#l${a}${b}`)];
+  linhas.forEach((s, i) => anim($(s), [{ opacity: 0 }, { opacity: 1 }], { delay: surge + 300 + i * 60, duration: 900 }));
+  Object.keys(NOS).forEach((n, i) => {
+    const dx = (Math.random() - .5) * 120, dy = (Math.random() - .5) * 120;
+    anim($('#n' + n), [{ transform: `translate(${dx}px, ${dy}px) scale(0)`, opacity: 0 }, { transform: 'translate(0px,0px) scale(1)', opacity: 1 }], { delay: surge + i * 70, duration: 1300, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  });
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 0 #9fdcff)' }, { filter: 'drop-shadow(0 0 26px #9fdcff)', offset: .35 }, { filter: 'drop-shadow(0 0 5px #9fdcff)' }], { delay: surge, duration: 2600 });
 
   if (ac) {
-    nota(.15, 330, .6, .08); nota(.4, 392, .6, .08); nota(.6, 494, .8, .08);
-    whoosh(.95, .4, .6, -.8, .8); whoosh(1.45, .38, .5, .8, -.8); whoosh(1.9, .34, .4, -.6, .6);
-    tensao(2.4, .55, .2);
-    const s = impacto / 1000; escudo(s, 1.1); braam(s + .2, 3, .2); acorde(s + .05, [147, 220, 294, 370], 3.5, .04);
-    ruido(s + .3, .9, 1200, 6000, .12, 4);
+    acorde(0, [110, 164.8, 220, 277.2], 8, .045, 'sine', 2.5);
+    ruido(0, 3.2, 120, 400, .12, .5);
+    [.6, 1.1, 1.5, 2.2, 2.6, 3.0].forEach((t, i) => nota(t, [1318, 1760, 1480, 1976, 2217, 2637][i], 2.4, .035, 'sine', .02));
+    torres.forEach(tr => ruido(tr.atraso / 1000, .9, 180, 1100, .05, 1));
+    tensao(3.3, .8, .22); ruido(3.3, 1, 300, 7000, .3, .6);
+    const s = surge / 1000; boom(s - .1, 40, 3, .7); braam(s, 3.2, .14);
+    acorde(s, [220, 330, 440, 554.4, 659.3], 4.5, .045, 'triangle', .6);
+    nota(s + .3, 1760, 3, .05, 'sine'); nota(s + .6, 2217, 3, .04, 'sine');
   }
+  return nomeSuave(surge + 1300);
 }
 
 // =====================================================
-// 3 · CONSTELAÇÃO — viagem pelas estrelas, os pontos chegam do fundo
+// 3 · NÚCLEO (sci-fi) — um núcleo de energia verde pulsa
+// dentro de uma câmara, solta raios, implode e a espada e
+// o escudo saem lá de dentro em silhueta.
 // =====================================================
 function v3() {
-  iniciarEstrelas();
-  anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 2500 });
-  anim($('#tudo'), [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 5200, easing: 'cubic-bezier(.15,.6,.25,1)' });
+  fundo.style.background = 'radial-gradient(ellipse at 50% 50%, #062a1c 0%, #020a07 65%)';
+  anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 900 });
+  const batidas = [500, 1050, 1500, 1850, 2150, 2380];
+  const t0 = performance.now(), EXPLODE = 2750;
+  let raios = [];
+  pintor = (c, agora) => {
+    const t = agora - t0, cxp = W / 2, cyp = H / 2;
+    let R = Math.min(W, H) * (.05 + .11 * Math.min(1, t / 2400));
+    for (const b of batidas) if (t > b) R *= 1 + .22 * Math.exp(-(t - b) / 130);
+    let alfa = 1;
+    if (t > 2500 && t < EXPLODE) R *= Math.max(.15, 1 - (t - 2500) / 250 * .85);
+    if (t >= EXPLODE) { R *= 1 + (t - EXPLODE) / 45; alfa = Math.max(0, 1 - (t - EXPLODE) / 500); }
+    c.globalCompositeOperation = 'lighter';
+    // anéis da câmara
+    for (let i = 0; i < 3; i++) {
+      c.save(); c.translate(cxp, cyp); c.rotate(t / 1400 * (i % 2 ? -1 : 1) * (1 + i * .3));
+      c.strokeStyle = `rgba(90,255,160,${.18 * (t < EXPLODE ? 1 : alfa)})`; c.lineWidth = 2;
+      const rx = Math.min(W, H) * (.25 + i * .07); c.beginPath(); c.ellipse(0, 0, rx, rx * .32, 0, 0, 7); c.stroke(); c.restore();
+    }
+    if (alfa > 0) {
+      c.beginPath();
+      for (let k = 0; k <= 64; k++) {
+        const th = k / 64 * Math.PI * 2;
+        const r = R * (1 + .12 * Math.sin(3 * th + t / 300) + .08 * Math.sin(5 * th - t / 210) + .05 * Math.sin(8 * th + t / 130));
+        const x = cxp + Math.cos(th) * r, y = cyp + Math.sin(th) * r;
+        k ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+      const g = c.createRadialGradient(cxp, cyp, 0, cxp, cyp, R * 1.2);
+      g.addColorStop(0, `rgba(235,255,240,${alfa})`); g.addColorStop(.35, `rgba(120,255,150,${alfa})`);
+      g.addColorStop(.75, `rgba(10,190,110,${.6 * alfa})`); g.addColorStop(1, 'rgba(0,120,60,0)');
+      c.fillStyle = g; c.fill();
+    }
+    // raios elétricos nas batidas
+    for (const b of batidas) if (t > b && t < b + 30 && !raios.some(r => r.b === b)) {
+      for (let i = 0; i < 3; i++) raios.push({ b, ang: Math.random() * 7, ate: b + 140 });
+    }
+    raios = raios.filter(r => t < r.ate);
+    for (const r of raios) {
+      c.strokeStyle = 'rgba(190,255,210,.85)'; c.lineWidth = 2; c.beginPath();
+      let x = cxp, y = cyp; c.moveTo(x, y);
+      for (let s = 1; s <= 9; s++) { const d = s / 9 * Math.min(W, H) * .45; x = cxp + Math.cos(r.ang) * d + (Math.random() - .5) * 30; y = cyp + Math.sin(r.ang) * d + (Math.random() - .5) * 30; c.lineTo(x, y); }
+      c.stroke();
+    }
+    // brilho que fica atrás da logo depois da explosão
+    if (t > EXPLODE) {
+      const a = Math.max(0, .5 - (t - EXPLODE) / 4000);
+      const g = c.createRadialGradient(cxp, cyp, 0, cxp, cyp, Math.min(W, H) * .5);
+      g.addColorStop(0, `rgba(80,255,150,${a})`); g.addColorStop(1, 'rgba(0,80,40,0)');
+      c.fillStyle = g; c.fillRect(0, 0, W, H);
+    }
+    c.globalCompositeOperation = 'source-over';
+  };
 
-  const ordem = ['G', 'D', 'A', 'C', 'B', 'F', 'H', 'E', 'I', 'P'];
-  ordem.forEach((n, i) => {
-    const rx = (Math.random() - .5) * 900, ry = (Math.random() - .5) * 500;
-    anim($('#n' + n), [
-      { transform: `translate(${rx}px, ${ry}px) scale(7)`, opacity: 0, filter: 'blur(6px)' },
-      { opacity: .9, offset: .3 },
-      { transform: 'translate(0,0) scale(1)', opacity: 1, filter: 'blur(0px)' }
-    ], { delay: 700 + i * 170, duration: 1400, easing: 'cubic-bezier(.2,.7,.2,1)' });
-  });
+  // espada e escudo saem de dentro do núcleo (silhueta → cor)
+  anim($('#tudo'), linhaDoTempo([
+    [0, { transform: focoEm(129, 123, .05), opacity: 0 }],
+    [EXPLODE, { transform: focoEm(129, 123, .05), opacity: 0, easing: 'cubic-bezier(.2,1.4,.4,1)' }],
+    [EXPLODE + 450, { transform: focoEm(129, 123, 2.1), opacity: 1, easing: 'ease-in-out' }],
+    [3900, { transform: focoEm(129, 123, 1.85), easing: 'cubic-bezier(.6,0,.3,1)' }],
+    [4350, { transform: IDENT }],
+    [4400, { transform: IDENT, opacity: 1 }]
+  ], 4400), { duration: 4400 , easing: 'linear' });
+  anim($('#icone'), [
+    { filter: 'brightness(0) drop-shadow(0 0 7px #5dff8f)' },
+    { filter: 'brightness(0) drop-shadow(0 0 7px #5dff8f)', offset: .4 },
+    { filter: 'brightness(1) drop-shadow(0 0 0px #5dff8f)' }
+  ], { delay: EXPLODE, duration: 1500 });
+  flash(EXPLODE, .8, 700); tremer(EXPLODE, 22, 600);
+  depois(EXPLODE, () => faiscas(640, 120, 130, 15, '140,255,170'));
+  onda(640, 120, EXPLODE, 60, '#7dff9a', 1100);
 
-  const linhas = ['#lamina', ...ESCUDO.map(([a, b]) => `#l${a}${b}`), ...PUNHO.map(([a, b]) => `#l${a}${b}`)];
-  linhas.forEach((s, i) => {
-    desenhar($(s), 2300 + i * 70, 650);
-    anim($(s), [{ filter: 'drop-shadow(0 0 8px #bff6ff)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: 2300 + i * 70, duration: 1200, fill: 'none' });
-  });
-  anim($('#icone'), [{ filter: 'drop-shadow(0 0 0 #16c6f2)' }, { filter: 'drop-shadow(0 0 30px #16c6f2)', offset: .25 }, { filter: 'drop-shadow(0 0 4px #16c6f2)' }], { delay: 3200, duration: 2200 });
-
-  anim($('#tGrafho'), [{ opacity: 0, transform: 'scaleX(1.25)', filter: 'blur(10px)' }, { opacity: 1, transform: 'scaleX(1)', filter: 'blur(0)' }], { delay: 3500, duration: 1800, easing: 'cubic-bezier(.2,.7,.2,1)' });
-  $('#tGrafho').style.transformBox = 'fill-box'; $('#tGrafho').style.transformOrigin = 'center';
-  some($('#risco'), 4400); desenhar($('#risco'), 4400, 700);
-  anim($('#tSub'), [{ opacity: 0, letterSpacing: '18px' }, { opacity: 1, letterSpacing: '0px' }], { delay: 4500, duration: 1400 });
-
+  // nome entra por um laser
+  const n = 4500;
+  revelarTexto(n, 900); desenhar($('#risco'), n + 900, 350, 'cubic-bezier(.7,0,.2,1)'); subtitulo(n + 1000);
   if (ac) {
-    acorde(0, [55, 82.4, 110], 6.5, .09, 'sawtooth', 2.5);
-    ruido(0, 2.4, 300, 90, .25, .7);
-    ordem.forEach((_, i) => nota(.7 + i * .17 + 1.1, [880, 988, 1175, 1319, 1480, 1760, 1976, 2349, 2637, 2960][i], 2.2, .045, 'sine'));
-    boom(3.3, 41, 3, .7); braam(3.3, 3.5, .18); clang(3.32, 520, .2); acorde(3.3, [220, 277, 330, 440, 554], 4, .045, 'triangle', .9);
+    acorde(0, [55, 55.6, 110, 164.8], 2.8, .06, 'sawtooth', 1);
+    batidas.forEach((b, i) => { taiko(b / 1000, .45 + i * .08, 46); nota(b / 1000, 90, .4, .18, 'sine'); ruido(b / 1000, .14, 3000, 7000, .18, 3); });
+    ruido(2.5, .26, 3000, 120, .35, 1);
+    const s = EXPLODE / 1000; boom(s, 34, 3, 1); escudo(s, .8); braam(s + .05, 3.5, .22);
+    nota(s + .1, 1568, 2.5, .05, 'sine');
+    ruido(n / 1000, .9, 800, 6000, .1, 5); clang(n / 1000 + .9, 900, .2);
   }
-  depois(6500, () => { modoEstrelas = false; });
+  return n + 2200;
 }
 
 // =====================================================
-// 4 · IGNIÇÃO — energia se acumula no centro e explode na logo
+// 4 · FITAS (festa) — fundo claro, fitas de luz giram e se
+// enrolam numa esfera brilhante; a esfera se afasta e revela
+// a logo e o nome.
 // =====================================================
 function v4() {
-  const tudo = $('#tudo');
-  anim(tudo, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(0)', opacity: 0 }], { duration: 1850 });
-  anim($('#orbe'), [
-    { transform: 'scale(0)', opacity: 0 },
-    { transform: 'scale(.6)', opacity: .8, offset: .25 },
-    { transform: 'scale(.5)', opacity: .9, offset: .4 },
-    { transform: 'scale(1.1)', opacity: 1, offset: .62 },
-    { transform: 'scale(.9)', opacity: 1, offset: .72 },
-    { transform: 'scale(1.6)', opacity: 1, offset: .88 },
-    { transform: 'scale(.15)', opacity: 1, offset: .97 },
-    { transform: 'scale(14)', opacity: 0 }
-  ], { duration: 2400, easing: 'ease-in-out' });
-  anim(fundo, [{ opacity: 0 }, { opacity: .7, offset: .7 }, { opacity: .35 }], { duration: 3500 });
-
-  const estouro = 1850;
-  flash(estouro, .95, 800); tremer(estouro, 20, 650);
-  onda(640, 125, estouro, 70, '#bff6ff', 1100); onda(640, 125, estouro + 120, 50, '#16c6f2', 1300);
-  anim($('#raios'), [{ opacity: 0, transform: 'rotate(0deg) scale(.4)' }, { opacity: .9, transform: 'rotate(8deg) scale(1)', offset: .12 }, { opacity: 0, transform: 'rotate(30deg) scale(1.15)' }], { delay: estouro - 80, duration: 1700, easing: 'ease-out' });
-  depois(estouro, () => faiscas(640, 125, 140, 15));
-  anim(tudo, [
-    { transform: 'scale(.2)', opacity: 0, filter: 'brightness(4)' },
-    { transform: 'scale(1.1)', opacity: 1, filter: 'brightness(3)', offset: .35 },
-    { transform: 'scale(.98)', filter: 'brightness(1.4)', offset: .6 },
-    { transform: 'scale(1)', opacity: 1, filter: 'brightness(1)' }
-  ], { delay: estouro, duration: 1500 });
-  anim($('#tSub'), [{ opacity: 0, letterSpacing: '30px' }, { opacity: 1, letterSpacing: '0px' }], { delay: estouro + 600, duration: 1300 });
-
+  fundo.style.background = 'radial-gradient(ellipse at 50% 45%, #ffffff 0%, #e2ebf0 50%, #93aab8 100%)';
+  anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 500 });
+  $('#tGrafho').style.fill = '#0a6a8e'; $('#tSub').style.fill = '#0a6a8e'; $('#risco').style.stroke = '#0a6a8e';
+  const fitas = Array.from({ length: 6 }, (_, i) => ({ fase: i * 1.05, vel: .8 + Math.random() * .6, cor: i % 2 ? '22,198,242' : '160,235,255' }));
+  const t0 = performance.now(), ESFERA = 2300;
+  pintor = (c, agora) => {
+    const t = agora - t0; if (t > ESFERA + 900) return;
+    const cxp = W / 2, cyp = H / 2, k = Math.min(1, t / ESFERA), base = Math.min(W, H);
+    const some = t > ESFERA ? Math.max(0, 1 - (t - ESFERA) / 700) : 1;
+    for (const f of fitas) {
+      const a = f.fase + t / 900 * f.vel;
+      const R = base * (.9 - .65 * k);
+      const p0 = [cxp + Math.cos(a) * R * 1.4, cyp + Math.sin(a) * R * .9];
+      const p3 = [cxp + Math.cos(a + 2.4) * R * .6, cyp + Math.sin(a + 2.4) * R * .45];
+      const c1 = [cxp + Math.cos(a + .9) * R * 1.3, cyp + Math.sin(a + .9) * R * 1.1];
+      const c2 = [cxp + Math.cos(a + 1.7) * R * .2, cyp + Math.sin(a + 1.7) * R * .9];
+      const g = c.createLinearGradient(p0[0], p0[1], p3[0], p3[1]);
+      g.addColorStop(0, `rgba(${f.cor},0)`); g.addColorStop(.5, `rgba(${f.cor},${.85 * some})`); g.addColorStop(1, `rgba(255,255,255,${.9 * some})`);
+      c.strokeStyle = g; c.lineWidth = (22 * (1 - k) + 5); c.lineCap = 'round';
+      c.shadowColor = 'rgba(22,198,242,.6)'; c.shadowBlur = 18;
+      c.beginPath(); c.moveTo(...p0); c.bezierCurveTo(...c1, ...c2, ...p3); c.stroke();
+    }
+    c.shadowBlur = 0;
+  };
+  // esfera brilhante em volta do ícone
+  const esfera = el('circle', { cx: 129, cy: 123, r: 175, fill: 'url(#gEsfera)', opacity: 0 }, $('#tudo'), $('#icone'));
+  const brilho = el('ellipse', { cx: 75, cy: 45, rx: 70, ry: 34, fill: '#ffffff', opacity: 0, transform: 'rotate(-30 75 45)' }, $('#tudo'));
+  anim(esfera, [{ transform: 'scale(0)', opacity: 1 }, { transform: 'scale(1.12)', opacity: 1, offset: .7 }, { transform: 'scale(1)', opacity: 1 }], { delay: ESFERA - 300, duration: 600 });
+  anim(brilho, [{ opacity: 0 }, { opacity: .55 }], { delay: ESFERA, duration: 400 });
+  anim(esfera, [{ opacity: 1 }, { opacity: 0, transform: 'scale(1.4)' }], { delay: 4600, duration: 700, fill: 'forwards' });
+  anim(brilho, [{ opacity: .55 }, { opacity: 0 }], { delay: 4600, duration: 400, fill: 'forwards' });
+  // ícone dentro da esfera; câmera se afasta
+  anim($('#tudo'), linhaDoTempo([
+    [0, { transform: focoEm(129, 123, 2.3), opacity: 0 }],
+    [ESFERA - 300, { transform: focoEm(129, 123, 2.3), opacity: 1, easing: 'linear' }],
+    [3700, { transform: focoEm(129, 123, 2.0), easing: 'cubic-bezier(.6,0,.2,1)' }],
+    [4500, { transform: IDENT }],
+    [4600, { transform: IDENT, opacity: 1 }]
+  ], 4600), { duration: 4600 , easing: 'linear' });
+  ['#lamina', ...ESCUDO.map(([a, b]) => `#l${a}${b}`), ...PUNHO.map(([a, b]) => `#l${a}${b}`)].forEach((s, i) => desenhar($(s), ESFERA + 100 + i * 50, 450));
+  Object.keys(NOS).forEach((n, i) => pop($('#n' + n), ESFERA + 200 + i * 60, 400));
+  // nome: aparece com mola
+  const n = 4500, g = prepararNome();
+  anim(g, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1.06)', offset: .6 }, { opacity: 1, transform: 'scale(1)' }], { delay: n, duration: 700, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  desenhar($('#risco'), n + 500, 500); subtitulo(n + 650, 1000);
   if (ac) {
-    subida(0, 1.7); ruido(0, 1.75, 200, 4000, .2, .8);
-    ruido(1.55, .3, 3000, 150, .3, 1);
-    const s = estouro / 1000; boom(s, 38, 3, 1); escudo(s, .9); braam(s + .02, 3.2, .22); ruido(s, 1.4, 5000, 300, .35, .5);
-    acorde(s, [196, 294, 392, 494, 587], 4.5, .05, 'sawtooth', .05); nota(s + .1, 1568, 3, .06, 'sine');
+    [.1, .5, .9, 1.3, 1.7].forEach((t, i) => whoosh(t, .9, .22, i % 2 ? .8 : -.8, i % 2 ? -.8 : .8));
+    [0, .15, .3, .45, .6, .75, .9, 1.05, 1.2, 1.35, 1.5, 1.65, 1.8, 1.95].forEach((t, i) => nota(.3 + t, [1047, 1175, 1319, 1568, 1760, 2093][i % 6], .5, .03, 'triangle'));
+    const s = ESFERA / 1000; boom(s, 60, 1.4, .45); acorde(s, [261.6, 329.6, 392, 523.3, 659.3], 4, .04, 'triangle', .1); nota(s + .05, 2093, 3, .05, 'sine');
+    clang(n / 1000, 1400, .12); acorde(n / 1000, [392, 523.3, 659.3, 784], 3, .035, 'triangle', .05); taiko(n / 1000, .5, 70);
   }
+  return n + 2000;
 }
 
 // =====================================================
-// 5 · CORTE — um golpe de espada corta a tela e acende a logo
+// 5 · CUBINHO (divertido) — um cubinho com olhinhos rola e
+// pula desenhando a logo; no fim vira o ponto do cabo da
+// espada e o nome aparece pulando. (às vezes vem no "modo bobo")
 // =====================================================
 function v5() {
-  const golpe = 450;
-  const c = $('#corte');
-  anim(c, [{ opacity: 1, strokeDashoffset: 1, strokeWidth: 14 }, { opacity: 1, strokeDashoffset: 0, strokeWidth: 14 }], { delay: golpe, duration: 200, easing: 'cubic-bezier(.7,0,.9,.5)' });
-  anim(c, [{ opacity: 1, strokeWidth: 14 }, { opacity: 0, strokeWidth: 1 }], { delay: golpe + 230, duration: 700, easing: 'ease-in' });
-  depois(golpe, () => anim(c, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, fill: 'none' }));
-  some(c, golpe);
+  fundo.style.background = 'radial-gradient(ellipse at 50% 45%, #3a1d78 0%, #160a33 70%)';
+  anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 400 });
+  const bobo = Math.random() < .25;
+  const cubo = el('g', {}, $('#tudo'));
+  el('rect', { x: -15, y: -15, width: 30, height: 30, rx: 6, fill: '#16c6f2', stroke: '#bff6ff', 'stroke-width': 2.5 }, cubo);
+  el('circle', { cx: -6, cy: -3, r: 3.2, fill: '#06222c' }, cubo); el('circle', { cx: 6, cy: -3, r: 3.2, fill: '#06222c' }, cubo);
+  if (bobo) el('path', { d: 'M-6,6 Q0,11 6,6', fill: 'none', stroke: '#06222c', 'stroke-width': 2 }, cubo);
 
-  flash(golpe + 120, .35, 300); tremer(golpe + 120, 18, 450);
-  depois(golpe + 90, () => faiscas(NOS.D[0], NOS.D[1], 40, 10));
-  depois(golpe + 140, () => faiscas(NOS.B[0], NOS.B[1], 50, 11));
-  depois(golpe + 190, () => faiscas(NOS.G[0], NOS.G[1], 30, 8));
+  const pos = n => [NOS[n][0], NOS[n][1]];
+  const rota = [
+    ['P', 'D', 'S'], ['D', 'A', 'S'], ['A', 'B', 'S'], ['B', 'C', 'S'], ['C', 'D', 'S'], ['D', 'B', 'S'],
+    ['B', 'A', 'H'], ['A', 'C', 'S'], ['C', 'B', 'H'], ['B', 'E', 'S'], ['E', 'H', 'S'], ['H', 'F', 'S'],
+    ['F', 'I', 'S'], ['I', 'E', 'S'], ['E', 'F', 'S'], ['F', 'G', 'S']
+  ];
+  const LAM = ['P', 'D', 'B', 'E', 'F', 'G'], compLam = Math.hypot(262 - PONTA[0], 8 - PONTA[1]);
+  const fr = n => Math.hypot(NOS[n][0] - PONTA[0], NOS[n][1] - PONTA[1]) / compLam;
+  const vistos = new Set();
+  const kf = []; let t = 300, ang = 0, notaI = 0, primeiraLam = true;
+  const escala = [523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760];
+  // entra pulando pela esquerda
+  kf.push([0, { transform: pose(-330, 150, -90), opacity: 0 }]);
+  kf.push([300, { transform: pose(-330, 150, -90), opacity: 1, easing: 'ease-out' }]);
+  kf.push([560, { transform: pose(-160, 60, 0, .9, 1.15), easing: 'ease-in' }]);
+  kf.push([800, { transform: pose(...pos('P'), 0, 1.3, .7), easing: 'ease-out' }]);
+  kf.push([880, { transform: pose(...pos('P'), 0), easing: 'linear' }]);
+  if (ac) boing(.3, 200, 700, .25, .16, bobo ? 'square' : 'sine');
+  t = 880; pop($('#nP'), 800, 380); vistos.add('P');
 
-  anim($('#espada'), [{ opacity: 0, filter: 'brightness(5)' }, { opacity: 1, filter: 'brightness(5)', offset: .1 }, { opacity: 1, filter: 'brightness(1)' }], { delay: golpe + 150, duration: 900 });
-  ['D', 'B'].forEach((n, i) => pop($('#n' + n), golpe + 120 + i * 50, 400));
-  // o escudo "nasce" dos pontos que o golpe tocou
-  [['#lAD', 0], ['#lDC', 60], ['#lAB', 140], ['#lBC', 200], ['#lAC', 280]].forEach(([s, d]) => desenhar($(s), golpe + 400 + d, 380, 'cubic-bezier(.3,0,.2,1)'));
-  pop($('#nA'), golpe + 600); pop($('#nC'), golpe + 700);
-
-  const t0 = golpe + 1050;
-  revelarTexto(t0, 500);
-  const jitter = [0, -9, 7, -14, 4, 11, -5, 3, -2, 0];
-  anim($('#gR'), jitter.map((x, i) => ({ transform: `translate(${x}px, ${i % 3 ? 2 : -3}px)`, opacity: i < 9 ? .9 : 0 })), { delay: t0, duration: 900, easing: 'steps(1)', fill: 'forwards' });
-  anim($('#gB'), jitter.map((x, i) => ({ transform: `translate(${-x}px, ${i % 2 ? -2 : 3}px)`, opacity: i < 9 ? .9 : 0 })), { delay: t0, duration: 900, easing: 'steps(1)', fill: 'forwards' });
-  anim($('#tGrafho'), [{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: .4, offset: .35 }, { opacity: 1, offset: .5 }, { opacity: .7, offset: .7 }, { opacity: 1 }], { delay: t0, duration: 900, easing: 'steps(1)' });
-  desenhar($('#risco'), t0 + 700, 450, 'cubic-bezier(.7,0,.2,1)'); some($('#risco'), t0 + 700);
-  anim($('#tSub'), [{ opacity: 0, transform: 'translateX(-30px)' }, { opacity: 1, transform: 'none' }], { delay: t0 + 900, duration: 600 });
-
+  for (const [a, b, tipo] of rota) {
+    const [x0, y0] = pos(a), [x1, y1] = pos(b), d = Math.hypot(x1 - x0, y1 - y0);
+    if (tipo === 'S') {
+      const dur = Math.max(170, d / .55);
+      ang += Math.sign(x1 - x0 || 1) * d / 30 * 90;
+      kf.push([t + dur, { transform: pose(x1, y1, Math.round(ang)), easing: 'linear' }]);
+      // desenha a linha atrás do cubinho
+      if (LAM.includes(a) && LAM.includes(b)) {
+        const k = [{ strokeDashoffset: 1 - fr(a) }, { strokeDashoffset: 1 - fr(b) }];
+        anim($('#lamina'), k, { delay: t, duration: dur, easing: 'linear', fill: primeiraLam ? 'both' : 'forwards' });
+        primeiraLam = false;
+      } else {
+        const id = $('#l' + a + b) ? '#l' + a + b : '#l' + b + a, ida = !!$('#l' + a + b);
+        anim($(id), ida ? [{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }] : [{ strokeDashoffset: -1 }, { strokeDashoffset: 0 }], { delay: t, duration: dur, easing: 'linear' });
+      }
+      if (ac) nota(t / 1000, escala[notaI++ % escala.length] * (bobo ? 1.5 : 1), .25, .07, bobo ? 'square' : 'triangle');
+      t += dur;
+    } else {
+      const dur = 380, mx = (x0 + x1) / 2, my = Math.min(y0, y1) - 80;
+      kf.push([t + 60, { transform: pose(x0, y0, Math.round(ang), 1.25, .75), easing: 'ease-out' }]);
+      kf.push([t + 60 + dur / 2, { transform: pose(mx, my, Math.round(ang += 180), .9, 1.15), easing: 'ease-in' }]);
+      kf.push([t + 60 + dur, { transform: pose(x1, y1, Math.round(ang += 180), 1.3, .7), easing: 'ease-out' }]);
+      kf.push([t + 140 + dur, { transform: pose(x1, y1, Math.round(ang)), easing: 'linear' }]);
+      if (ac) boing(t / 1000 + .06, bobo ? 300 : 220, bobo ? 1400 : 880, .3, .15, bobo ? 'square' : 'sine');
+      t += 140 + dur;
+    }
+    if (!vistos.has(b) && b !== 'G') { vistos.add(b); pop($('#n' + b), t - 60, 380); }
+  }
+  // final: pulo alto girando e vira o ponto do cabo
+  const [gx, gy] = pos('G');
+  kf.push([t + 80, { transform: pose(gx, gy, Math.round(ang), 1.3, .7), easing: 'ease-out' }]);
+  kf.push([t + 420, { transform: pose(gx, gy - 170, Math.round(ang + 360), .9, 1.15), easing: 'ease-in' }]);
+  kf.push([t + 720, { transform: pose(gx, gy, Math.round(ang + 720), 1.3, .7), easing: 'ease-out' }]);
+  kf.push([t + 850, { transform: pose(gx, gy, Math.round(ang + 720), 1, 1), opacity: 1, easing: 'ease-in' }]);
+  kf.push([t + 1050, { transform: pose(gx, gy, Math.round(ang + 720), 0, 0), opacity: 0 }]);
+  const fimCubo = t + 1050;
+  anim(cubo, linhaDoTempo(kf, fimCubo), { duration: fimCubo , easing: 'linear' });
+  pop($('#nG'), fimCubo - 120, 450); onda(gx, gy, fimCubo - 120, 14, '#ffe36e', 600);
+  depois(fimCubo - 120, () => faiscas(gx, gy, 40, 8, '255,230,120'));
+  // câmera segue de perto e depois abre
+  anim($('#tudo'), linhaDoTempo([
+    [0, { transform: focoEm(60, 140, 2.0) }],
+    [t, { transform: focoEm(150, 100, 2.1), easing: 'cubic-bezier(.6,0,.3,1)' }],
+    [fimCubo + 250, { transform: IDENT }],
+    [fimCubo + 300, { transform: IDENT }]
+  ], fimCubo + 300), { duration: fimCubo + 300 , easing: 'linear' });
+  // nome pula
+  const n = fimCubo + 400, g = prepararNome();
+  anim(g, [
+    { transform: 'scale(0) rotate(-8deg)', opacity: 0 },
+    { transform: 'scale(1.18) rotate(3deg)', opacity: 1, offset: .55 },
+    { transform: 'scale(.94) rotate(-1deg)', offset: .78 },
+    { transform: 'scale(1) rotate(0deg)', opacity: 1 }
+  ], { delay: n, duration: 650, easing: 'ease-out' });
+  depois(n + 300, () => { for (let x = 330; x <= 1250; x += 90) faiscas(x, 90 + Math.random() * 60, 10, 6, ['255,110,180', '255,230,110', '110,255,200', '120,190,255'][Math.random() * 4 | 0]); });
+  desenhar($('#risco'), n + 450, 350); subtitulo(n + 600, 900);
   if (ac) {
-    const s = golpe / 1000;
-    whoosh(s - .14, .3, 1, -.9, .9); clang(s + .12, 700, .45); escudo(s + .12, .9);
-    ruido(s + .5, .5, 300, 1500, .12, 2);
-    for (let i = 0; i < 7; i++) nota(t0 / 1000 + i * .11, 300 + Math.random() * 900, .06, .05, 'square');
-    acorde(t0 / 1000 + .9, [165, 247, 330, 415], 3, .04, 'sawtooth', .08); taiko(t0 / 1000 + .9, 1, 45); braam(t0 / 1000 + .9, 2.8, .2);
+    const s = (fimCubo - 120) / 1000;
+    boing((t + 80) / 1000, 300, 1200, .4, .15, bobo ? 'square' : 'sine');
+    [523, 659, 784, 1047, 1319].forEach((f, i) => nota(s + i * .07, f * (bobo ? 1.25 : 1), .5, .07, bobo ? 'square' : 'triangle'));
+    acorde(n / 1000, [261.6, 329.6, 392, 523.3], 2.5, .05, bobo ? 'square' : 'triangle', .03); taiko(n / 1000, .6, 80);
+    if (bobo) boing(n / 1000 + .4, 900, 150, .5, .12, 'sawtooth');
   }
+  return n + 1800;
 }
 
-
 // =====================================================
-// 6 · LÂMINA — close na espada: brande em golpes com rastro
-// de luz e a cena inclina (2.5D); gira, crava no escudo;
-// silêncio; e só então o nome cai com tudo.
+// 6 · PESADELO (terror) — escuro total, uma lanterna procura
+// no breu, coração acelera, a espada se mexe sozinha... a luz
+// apaga, silêncio, e a logo PULA na tela em vermelho.
 // =====================================================
-// arco do rastro: pontos em volta do centro da espada (129,123)
-function rastro(a0, a1, delay, dur, raio = 176, largura = 12) {
-  const pts = [];
-  for (let i = 0; i <= 28; i++) {
-    const a = (a0 + (a1 - a0) * i / 28) * Math.PI / 180;
-    pts.push(`${(129 + Math.cos(a) * raio).toFixed(1)},${(123 + Math.sin(a) * raio).toFixed(1)}`);
-  }
-  const el = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-  el.setAttribute('points', pts.join(' ')); el.setAttribute('pathLength', 1);
-  el.setAttribute('class', 'lin'); el.setAttribute('stroke', 'url(#gRastro)'); el.setAttribute('stroke-width', largura);
-  el.setAttribute('filter', 'url(#brilho)');
-  $('#tudo').insertBefore(el, $('#icone'));
-  anim(el, [{ strokeDashoffset: 1, opacity: 1 }, { strokeDashoffset: 0, opacity: 1 }], { delay, duration: dur, easing: 'cubic-bezier(.5,0,.5,1)' });
-  anim(el, [{ opacity: 1, strokeWidth: largura }, { opacity: 0, strokeWidth: 1 }], { delay: delay + dur, duration: 380, easing: 'ease-in', fill: 'forwards' });
-}
-
 function v6() {
-  const tudo = $('#tudo');
-  const foco = s => `translate(${511 * s}px, ${2 * s - 5}px) scale(${s})`;
-  const nome = 4300, impacto = 2850;
-  const off = ms => ms / nome;
-
-  // câmera (zoom e quadro)
-  anim(tudo, [
-    { transform: foco(2.7), easing: 'linear' },
-    { transform: foco(2.4), offset: off(1850), easing: 'cubic-bezier(.5,0,.3,1)' },
-    { transform: foco(1.75), offset: off(2500), easing: 'ease-out' },
-    { transform: foco(1.65), offset: off(3900), easing: 'cubic-bezier(.7,0,.3,1)' },
-    { transform: 'translate(0px,0px) scale(1)', offset: off(4230) },
-    { transform: 'translate(0px,0px) scale(1)' }
-  ], { duration: nome });
-
-  // inclinação 3D da cena acompanhando cada golpe (2.5D)
-  anim(svg, [
-    { transform: 'perspective(1100px) rotateY(-24deg) rotateX(8deg)' },
-    { transform: 'perspective(1100px) rotateY(-14deg) rotateX(4deg)', offset: off(700) },
-    { transform: 'perspective(1100px) rotateY(20deg) rotateX(-6deg)', offset: off(1000) },
-    { transform: 'perspective(1100px) rotateY(-18deg) rotateX(5deg)', offset: off(1450) },
-    { transform: 'perspective(1100px) rotateY(6deg) rotateX(-12deg)', offset: off(1800) },
-    { transform: 'perspective(1100px) rotateY(0deg) rotateX(0deg)', offset: off(2500) },
-    { transform: 'perspective(1100px) rotateY(0deg) rotateX(0deg)' }
-  ], { duration: nome, easing: 'cubic-bezier(.4,0,.2,1)' });
-
-  // espada: golpes, estocada, giro e cravada
-  const [ux, uy] = EIXO, p = d => `translate(${ux * d}px, ${uy * d}px)`;
-  const E = (ms, d, r, sx = 1, sc = 1, extra = {}) => Object.assign({ offset: ms / 3100, transform: `${p(d)} rotate(${r}deg) scale(${sx * sc}, ${sc})` }, extra);
-  anim($('#espada'), [
-    Object.assign(E(0, 0, -25), { opacity: 0, filter: 'brightness(.3)' }),
-    E(350, 0, -18, 1, 1, { opacity: 1, filter: 'brightness(1)', easing: 'ease-in-out' }),
-    E(700, 0, -40, 1, 1, { easing: 'cubic-bezier(.7,0,.3,1)' }),          // prepara
-    E(960, 0, 128, 1, 1, { easing: 'ease-out' }),                          // GOLPE 1
-    E(1080, 0, 118, .12, 1, { easing: 'linear' }),                         // vira o fio
-    E(1160, 0, 112, -1, 1, { easing: 'cubic-bezier(.7,0,.3,1)' }),
-    E(1420, 0, -72, -1, 1, { easing: 'ease-out' }),                        // GOLPE 2 (volta)
-    E(1500, 0, -66, .12, 1, { easing: 'linear' }),
-    E(1560, 0, -60, 1, 1, { easing: 'cubic-bezier(.7,0,.3,1)' }),
-    E(1720, -150, -6, 1, 1.4, { easing: 'ease-out' }),                    // ESTOCADA na câmera
-    E(1880, 0, 0, 1, 1, { easing: 'cubic-bezier(.5,0,.4,1)' }),
-    E(2350, 240, 720, 1, 1, { easing: 'ease-out' }),                       // gira subindo
-    E(2600, 268, 720, 1, 1, { easing: 'cubic-bezier(.85,0,1,.6)' }),
-    E(impacto, -14, 720, 1, 1, { easing: 'ease-out' }),                   // CRAVA
-    E(2960, 4, 720, 1, 1, { easing: 'ease-in-out' }),
-    Object.assign(E(3100, 0, 720), { opacity: 1, filter: 'brightness(1)' })
-  ], { duration: 3100 });
-
-  // rastros de luz (ângulo da ponta = 139° + giro da espada)
-  rastro(139 - 40, 139 + 128, 700, 260);
-  rastro(139 - 40 + 180, 139 + 128 + 180, 700, 260, 176, 5);
-  rastro(139 + 112, 139 - 72, 1160, 260);
-  rastro(139 + 112 + 180, 139 - 72 + 180, 1160, 260, 176, 5);
-  rastro(139 - 40, 139 + 690, 1880, 470, 170, 7);
-
-  const reflexo = $('#reflexo');
-  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .85 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: 150, duration: 520, easing: 'ease-in-out' });
-  tremer(1720, 9, 300);
-
-  // escudo nasce do impacto
-  ESCUDO.forEach(([a, b], i) => desenhar($('#l' + a + b), impacto + 20 + i * 45, 260, 'cubic-bezier(.2,.9,.3,1)'));
-  ['B', 'D', 'A', 'C'].forEach((n, i) => pop($('#n' + n), impacto + i * 60, 380));
-  flash(impacto, .75, 450); tremer(impacto, 26, 600);
-  onda(NOS.B[0], NOS.B[1], impacto, 20); onda(NOS.D[0], NOS.D[1], impacto + 40, 26);
-  depois(impacto, () => { faiscas(NOS.B[0], NOS.B[1], 70, 12); faiscas(NOS.D[0], NOS.D[1], 50, 9); });
-  anim($('#icone'), [{ filter: 'drop-shadow(0 0 32px #16c6f2)' }, { filter: 'drop-shadow(0 0 3px #16c6f2)' }], { delay: impacto, duration: 1300 });
-  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: .8, offset: .15 }, { opacity: .8, offset: .8 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: impacto + 450, duration: 800, easing: 'ease-in-out', fill: 'none' });
-
-  // o NOME cai com tudo
-  const t = $('#tGrafho');
-  t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center';
-  anim(t, [
-    { transform: 'scale(2.6)', opacity: 0, filter: 'blur(10px)', easing: 'cubic-bezier(.8,0,1,.5)' },
-    { transform: 'scale(.97)', opacity: 1, filter: 'blur(0px)', offset: .55, easing: 'ease-out' },
-    { transform: 'scale(1)', opacity: 1, filter: 'blur(0px)' }
-  ], { delay: nome - 200, duration: 380 });
-  flash(nome - 20, .35, 350); tremer(nome - 20, 20, 520);
-  depois(nome - 20, () => { for (let x = 320; x <= 1250; x += 62) faiscas(x, 190, 6, 4, '120,190,215'); });
-  desenhar($('#risco'), nome + 450, 230, 'cubic-bezier(.7,0,.2,1)'); some($('#risco'), nome + 450);
-  anim($('#risco'), [{ filter: 'drop-shadow(0 0 14px #bff6ff)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: nome + 450, duration: 900, fill: 'none' });
-  anim($('#tSub'), [{ opacity: 0, letterSpacing: '26px' }, { opacity: 1, letterSpacing: '0px' }], { delay: nome + 800, duration: 1100 });
-
+  flashEl.style.background = '#ff1e3c';
+  const t0 = performance.now(), APAGA = 3600, SUSTO = 4300;
+  const tela0 = () => tela(129, 123);
+  pintorTopo = (c, agora) => {
+    const t = agora - t0;
+    if (t < SUSTO + 900) {
+      let a = t < APAGA ? .985 : t < SUSTO ? 1 : Math.max(0, 1 - (t - SUSTO) / 900);
+      if (t < APAGA && Math.random() < .05) a = 1; // pisca
+      c.fillStyle = `rgba(0,0,0,${a})`; c.fillRect(0, 0, W, H);
+      if (t < APAGA && a < 1) {
+        let lx = W * (.5 + .32 * Math.sin(t / 850) + .07 * Math.sin(t / 210)), ly = H * (.45 + .16 * Math.sin(t / 1250 + 1) + .05 * Math.sin(t / 160));
+        if (t > 1900 && t < 3000) { const [sx, sy] = tela0(); const k = Math.min(1, (t - 1900) / 400); lx += (sx - lx) * k; ly += (sy - ly) * k; }
+        c.globalCompositeOperation = 'destination-out';
+        const g = c.createRadialGradient(lx, ly, 0, lx, ly, Math.min(W, H) * .2);
+        g.addColorStop(0, 'rgba(0,0,0,.96)'); g.addColorStop(.6, 'rgba(0,0,0,.55)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = g; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over';
+      }
+    }
+    // grão de filme
+    const gr = t < SUSTO + 1500 ? .07 : Math.max(0, .07 - (t - SUSTO - 1500) / 20000);
+    for (let i = 0; i < 140; i++) { c.fillStyle = `rgba(255,255,255,${Math.random() * gr})`; c.fillRect(Math.random() * W, Math.random() * H, 1.6, 1.6); }
+  };
+  // tudo em vermelho até o susto passar
+  anim($('#icone'), [
+    { filter: 'sepia(1) saturate(7) hue-rotate(-50deg) brightness(.8)' },
+    { filter: 'sepia(1) saturate(7) hue-rotate(-50deg) brightness(.8)', offset: .5 },
+    { filter: 'sepia(0) saturate(1) hue-rotate(0deg) brightness(1)' }
+  ], { duration: SUSTO + 1400, easing: 'ease-in' });
+  // a espada treme sozinha quando a luz a encontra
+  anim($('#espada'), [0, -7, 5, -9, 3, -2, 0].map(r => ({ transform: `rotate(${r}deg)` })), { delay: 2350, duration: 450, easing: 'linear', fill: 'none' });
+  anim($('#tudo'), linhaDoTempo([
+    [0, { transform: focoEm(129, 123, 2.2) }],
+    [APAGA, { transform: focoEm(129, 123, 2.45), easing: 'steps(1)' }],
+    [SUSTO, { transform: focoEm(129, 123, 3.3), easing: 'cubic-bezier(.2,.9,.3,1)' }],
+    [SUSTO + 650, { transform: IDENT }],
+    [SUSTO + 700, { transform: IDENT }]
+  ], SUSTO + 700), { duration: SUSTO + 700 , easing: 'linear' });
+  flash(SUSTO, .75, 500); tremer(SUSTO, 34, 800);
+  depois(SUSTO, () => faiscas(640, 120, 90, 14, '255,60,80'));
+  // nome entra com glitch, vermelho → azul
+  const g = $('#tGrafho');
+  anim(g, [{ opacity: 0 }, { opacity: 1, offset: .15 }, { opacity: .3, offset: .3 }, { opacity: 1, offset: .45 }, { opacity: .6, offset: .7 }, { opacity: 1 }], { delay: SUSTO + 100, duration: 900, easing: 'steps(1)' });
+  anim(g, [{ fill: '#ff1e3c' }, { fill: '#ff1e3c', offset: .4 }, { fill: '#16c6f2' }], { delay: SUSTO + 100, duration: 1800 });
+  const jitter = [0, -12, 9, -16, 5, 13, -6, 3, -2, 0];
+  anim($('#gR'), jitter.map((x, i) => ({ transform: `translate(${x}px, ${i % 3 ? 2 : -3}px)`, opacity: i < 9 ? .9 : 0 })), { delay: SUSTO + 100, duration: 1000, easing: 'steps(1)', fill: 'forwards' });
+  anim($('#gB'), jitter.map((x, i) => ({ transform: `translate(${-x}px, ${i % 2 ? -2 : 3}px)`, opacity: i < 9 ? .9 : 0 })), { delay: SUSTO + 100, duration: 1000, easing: 'steps(1)', fill: 'forwards' });
+  desenhar($('#risco'), SUSTO + 1100, 300, 'cubic-bezier(.7,0,.2,1)'); subtitulo(SUSTO + 1300, 1200);
   if (ac) {
-    ruido(0, 1.4, 90, 200, .18, .6);                 // ar grave do escuro
-    clang(.15, 1250, .18, -.3);                       // "shing" do reflexo
-    ruido(.12, .6, 5000, 9500, .07, 7);
-    taiko(.05, .5, 55);
-    whoosh(.76, .3, .75, -.8, .8);                    // golpe 1
-    taiko(.95, .55, 70);
-    whoosh(1.2, .3, .75, .8, -.8);                    // golpe 2
-    taiko(1.42, .55, 66);
-    whoosh(1.58, .2, .9, 0, 0); taiko(1.72, .8, 52); // estocada
-    whoosh(1.9, .5, .55, -.6, .6); whoosh(2.15, .35, .45, .6, -.6); // giro
-    tensao(2.2, .6, .2);
-    escudo(impacto / 1000, 1.1);                      // CRAVA NO ESCUDO
-    clang(impacto / 1000 + .5, 1400, .06, .4);        // reflexo no silêncio
-    const n = nome / 1000;
-    taiko(n - .02, 1.1, 40); braam(n - .02, 3.2, .24); clang(n, 420, .25);
-    acorde(n + .05, [147, 220, 294, 370, 440], 4, .04, 'sawtooth', .3);
-    clang(n + .45, 1100, .25, .5); whoosh(n + .38, .22, .4, -.5, .7); // risco
+    ruido(0, 3.4, 90, 180, .2, .5);                    // vento grave
+    ruido(.6, 2.6, 900, 1400, .035, 9);                 // sussurro
+    [.3, 1.25, 2.0, 2.6, 3.05, 3.35].forEach(t => batimento(t, .5));
+    guincho(2.35, .5, .07);                             // metal raspando
+    const s = SUSTO / 1000;
+    escudo(s, 1.3); grito(s, .3); braam(s, 2.6, .3); taiko(s, 1.2, 38);
+    acorde(s + .7, [55, 58.3, 82.4], 3.5, .05, 'sawtooth', .8);
+    clang((SUSTO + 1100) / 1000, 700, .2);
   }
+  return SUSTO + 2600;
 }
 
 // =====================================================
 // CONTROLE
 // =====================================================
 const VERSOES = {
-  1: [v1, 'Traço', 'A logo se desenha linha por linha, os pontos acendem e o nome é escrito.'],
-  2: [v2, 'Encaixe', 'O escudo se monta, a espada entra balançando e trava com impacto.'],
-  3: [v3, 'Constelação', 'Viagem pelas estrelas (estilo PS2); os pontos chegam do fundo e se ligam.'],
-  4: [v4, 'Ignição', 'Energia acumula no centro e explode na logo (estilo Xbox).'],
-  5: [v5, 'Corte', 'Um golpe de espada corta a tela, acende a logo e o nome entra com glitch.'],
-  6: [v6, 'Lâmina', 'Close na espada: o reflexo corre, ela gira e crava no escudo. Silêncio. Aí o nome cai com tudo.']
+  1: [v1, 'Duelo', 'Ação: a arma atira, o escudo segura, a espada corta as balas, parte a arma no meio e volta girando para encaixar.'],
+  2: [v2, 'Névoa', 'Mistério (estilo PS2): voo pelas nuvens azuis, torres de luz sobem, mergulho e a logo surge flutuando.'],
+  3: [v3, 'Núcleo', 'Sci-fi (estilo Xbox clássico): um núcleo verde pulsa na câmara, implode e a logo sai lá de dentro.'],
+  4: [v4, 'Fitas', 'Festa (estilo Xbox 360): fitas de luz se enrolam numa esfera brilhante que revela a logo.'],
+  5: [v5, 'Cubinho', 'Divertido (estilo GameCube): um cubinho com olhinhos rola e pula desenhando a logo. Às vezes vem no modo bobo.'],
+  6: [v6, 'Pesadelo', 'Terror: uma lanterna procura no escuro, o coração acelera, a luz apaga... e a logo pula na tela.']
 };
+// aberturas feitas no editor (minhas-aberturas.js) viram as versões 7, 8, 9...
+(window.MINHAS_ABERTURAS || []).forEach((R, i) => {
+  const n = 7 + i;
+  VERSOES[n] = [() => tocarRoteiro(R), R.nome || 'Minha ' + (i + 1), 'Feita no editor de aberturas.'];
+  const b = document.createElement('button'); b.dataset.v = n; b.textContent = `${n} · ${VERSOES[n][1]}`;
+  document.getElementById('barra').insertBefore(b, document.getElementById('repetir'));
+});
 let atual = 1;
 function rodar(v) {
   atual = v;
   timers.forEach(clearTimeout); timers = [];
   document.getAnimations().forEach(a => a.cancel());
-  P = []; modoEstrelas = false; fundo.style.opacity = 0;
+  P = []; modoEstrelas = false; fundo.style.opacity = 0; pintor = null; pintorTopo = null; roteiroAtivo = null;
+  fundo.style.background = ''; flashEl.style.background = '';
   montar();
   try { prepararSom(); } catch { ac = null; }
   const [f, nome, desc] = VERSOES[v];
   document.getElementById('legenda').innerHTML = `<b>${v} · ${nome}</b>${desc}`;
   document.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('ativo', +b.dataset.v === v));
-  // pequena pausa no preto antes de começar
-  const g = $('#tudo');
-  f();
+  return f() || 6000; // cada versão devolve quando termina (ms)
 }
 document.querySelectorAll('[data-v]').forEach(b => b.onclick = () => rodar(+b.dataset.v));
 document.getElementById('repetir').onclick = () => rodar(atual);
@@ -719,13 +601,19 @@ document.getElementById('legenda').innerHTML = '<b>Escolha uma abertura</b>Cliqu
 // toca a versão, deixa pular com clique/tecla e avisa
 // o hub (WebView2) quando terminar.
 // =====================================================
-const DURACAO = { 1: 5600, 2: 5600, 3: 6800, 4: 4800, 5: 4300, 6: 6800 };
 const q = new URLSearchParams(location.search);
 if (q.has('hub')) {
   document.getElementById('barra').style.display = 'none';
   document.getElementById('legenda').style.display = 'none';
   somLigado = q.get('som') !== '0';
-  const v = VERSOES[q.get('v')] ? +q.get('v') : 1 + Math.floor(Math.random() * 6);
+  // v=0 (ou sem v): sorteia entre TODAS (as 6 + as do editor), sem repetir a última (ult=N)
+  let v = +q.get('v');
+  if (!VERSOES[v]) {
+    const todas = Object.keys(VERSOES).map(Number), semUltima = todas.filter(n => n !== +q.get('ult'));
+    const lista = semUltima.length ? semUltima : todas;
+    v = lista[Math.floor(Math.random() * lista.length)];
+  }
+  window.chrome?.webview?.postMessage('v:' + v);
   let acabou = false;
   const terminar = rapido => {
     if (acabou) return; acabou = true;
@@ -736,8 +624,8 @@ if (q.has('hub')) {
     if (mestre && ac) mestre.gain.setTargetAtTime(0, ac.currentTime, rapido ? .08 : .2);
   };
   setTimeout(() => {
-    rodar(v);
-    setTimeout(() => terminar(false), DURACAO[v]);
+    const dur = rodar(v);
+    setTimeout(() => terminar(false), dur);
     setTimeout(() => {
       addEventListener('pointerdown', () => terminar(true));
       addEventListener('keydown', () => terminar(true));

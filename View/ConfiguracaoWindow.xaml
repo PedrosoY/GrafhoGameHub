@@ -203,12 +203,12 @@
                         <TextBlock Text="Abertura" Style="{StaticResource TituloSecao}" />
                         <WrapPanel>
                             <RadioButton x:Name="AberturaOpcao0" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="Sorteada" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao1" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="1 · Traço" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao2" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="2 · Encaixe" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao3" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="3 · Constelação" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao4" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="4 · Ignição" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao5" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="5 · Corte" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao6" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="6 · Lâmina" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao1" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="1 · Duelo" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao2" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="2 · Névoa" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao3" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="3 · Núcleo" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao4" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="4 · Fitas" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao5" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="5 · Cubinho" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao6" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="6 · Pesadelo" Margin="0,0,6,6" />
                         </WrapPanel>
                         <Grid Margin="0,8,0,0">
                             <Grid.ColumnDefinitions>

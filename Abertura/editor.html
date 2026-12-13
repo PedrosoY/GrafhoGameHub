@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+<meta charset="utf-8">
+<title>GRAFHO · editor de aberturas</title>
+<link rel="stylesheet" href="motor.css">
+<style>
+  html, body { overflow: hidden; background: #0b0e12; color: #cfe3ec; font: 13px "Segoe UI", system-ui, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr 262px; grid-template-columns: 250px 1fr 270px; height: 100vh; }
+  header { grid-column: 1 / 4; display: flex; gap: 8px; align-items: center; padding: 8px 12px; background: #11161c; border-bottom: 1px solid #1f2a33; flex-wrap: wrap; }
+  header b { color: #16c6f2; font-size: 15px; margin-right: 6px; letter-spacing: .05em; }
+  aside { background: #0f1419; border-right: 1px solid #1f2a33; overflow: auto; padding: 10px; }
+  aside.dir { border-right: 0; border-left: 1px solid #1f2a33; }
+  h3 { margin: 10px 0 6px; font-size: 11px; letter-spacing: .14em; color: #6f8a96; text-transform: uppercase; }
+  button, select, input { background: #151c23; color: #d7eef7; border: 1px solid #26343e; border-radius: 5px; padding: 6px 9px; font: inherit; }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover { border-color: #16c6f2; }
+  button.forte { background: #16c6f2; color: #031014; border-color: #16c6f2; }
+  button.perigo:hover { border-color: #ff5a6e; color: #ff8a98; }
+  input[type=number] { width: 70px; }
+  input[type=range] { width: 100%; padding: 0; }
+  .obj { display: flex; justify-content: space-between; align-items: center; padding: 7px 9px; margin-bottom: 4px; border-radius: 5px; background: #141b22; cursor: pointer; border: 1px solid transparent; }
+  .obj.sel { border-color: #16c6f2; background: #10232c; }
+  .obj small { color: #6f8a96; }
+  .campo { display: grid; grid-template-columns: 70px 1fr 56px; gap: 6px; align-items: center; margin: 5px 0; }
+  .campo span { color: #8fb0bd; }
+  .campo output { text-align: right; color: #dff6ff; font-variant-numeric: tabular-nums; }
+  .linha { display: flex; gap: 6px; flex-wrap: wrap; margin: 6px 0; }
+  .dica { color: #6f8a96; font-size: 12px; line-height: 1.45; }
+  #palco { position: relative; overflow: hidden; background: #05070a; }
+  #palco #fundo, #palco canvas, #palco #camera, #palco #flash { position: absolute; }
+  #palco svg#logo { width: 88%; }
+  #palco .alca { cursor: grab; }
+  #tempoGrande { position: absolute; left: 10px; top: 8px; color: #6f8a96; font: 600 14px Consolas, monospace; pointer-events: none; }
+  #linhaTempo { grid-column: 1 / 4; background: #0d1116; border-top: 1px solid #1f2a33; display: grid; grid-template-columns: 150px 1fr; overflow: hidden; }
+  #nomesTrilhas div { height: 26px; line-height: 26px; padding-left: 10px; border-bottom: 1px solid #161d24; color: #8fb0bd; white-space: nowrap; overflow: hidden; }
+  #nomesTrilhas div.sel { color: #16c6f2; font-weight: 600; }
+  #nomesTrilhas .regua { height: 24px; }
+  #areaTrilhas { position: relative; overflow-x: auto; overflow-y: hidden; }
+  #trilhas { position: relative; min-width: 100%; }
+  .regua { height: 24px; position: relative; border-bottom: 1px solid #1f2a33; cursor: pointer; background: #10151b; }
+  .marca { position: absolute; top: 0; height: 100%; border-left: 1px solid #26343e; color: #6f8a96; font-size: 10px; padding-left: 3px; }
+  .trilha { height: 26px; position: relative; border-bottom: 1px solid #161d24; }
+  .trilha.sel { background: #0f1d24; }
+  .chave { position: absolute; top: 6px; width: 12px; height: 12px; margin-left: -6px; background: #16c6f2; transform: rotate(45deg); cursor: ew-resize; border: 1px solid #bff6ff; }
+  .chave.sel { background: #ffd34a; border-color: #fff; }
+  .evento { position: absolute; top: 3px; height: 18px; line-height: 18px; padding: 0 6px; border-radius: 9px; background: #2b1d4a; border: 1px solid #6d4bc7; font-size: 11px; white-space: nowrap; cursor: ew-resize; transform: translateX(-9px); }
+  .evento.fx { background: #13302a; border-color: #2fae86; }
+  .evento.sel { border-color: #ffd34a; color: #fff; }
+  #agulha { position: absolute; top: 0; bottom: 0; width: 2px; background: #ff5a2b; pointer-events: none; }
+  #agulha::before { content: ''; position: absolute; top: 0; left: -5px; border: 6px solid transparent; border-top-color: #ff5a2b; }
+  #aviso { position: fixed; left: 50%; top: 60px; transform: translateX(-50%); background: #16c6f2; color: #031014; padding: 8px 16px; border-radius: 6px; font-weight: 600; opacity: 0; transition: opacity .3s; pointer-events: none; z-index: 9; }
+</style>
+</head>
+<body>
+<header>
+  <b>EDITOR DE ABERTURAS</b>
+  <input id="nome" placeholder="Nome da abertura" style="width:170px">
+  <label>Duração <input id="duracao" type="number" min="1" max="20" step=".5" value="6"> s</label>
+  <label>Fundo <select id="fundoSel"></select></label>
+  <button id="tocar" class="forte">▶ Tocar (espaço)</button>
+  <button id="parar">■ Parar</button>
+  <label><input id="somLig" type="checkbox" checked> som</label>
+  <span style="flex:1"></span>
+  <select id="salvas" title="Aberturas guardadas neste navegador"></select>
+  <button id="novo">Nova</button>
+  <button id="guardar">💾 Guardar</button>
+  <button id="apagarSalva" class="perigo">Apagar</button>
+  <button id="importar">Abrir .json</button>
+  <button id="exportar">Baixar .json</button>
+  <button id="paraHub" class="forte" title="Gera o minhas-aberturas.js com todas as guardadas">⬇ Mandar para o hub</button>
+  <input id="arquivo" type="file" accept=".json" hidden>
+</header>
+
+<aside>
+  <h3>Objetos</h3>
+  <div id="listaObjs"></div>
+  <h3>Como usar</h3>
+  <p class="dica">
+    1. Escolha um objeto e arraste ele no palco (ou use os controles à direita).<br>
+    2. Cada mudança cria um <b>quadro-chave</b> no tempo da agulha laranja.<br>
+    3. Mude o tempo (clique na régua) e mexa de novo: o objeto anda entre os quadros.<br>
+    4. Adicione <b>sons e efeitos</b> no tempo atual (à direita).<br>
+    5. Arraste os losangos e as bolinhas na linha do tempo para mudar o tempo.<br>
+    <b>Atalhos:</b> espaço toca · Delete apaga o selecionado · K marca quadro · ← → anda 0,1 s · roda do mouse no palco gira o objeto (Shift = tamanho).
+  </p>
+</aside>
+
+<div id="palco">
+  <div id="fundo"></div>
+  <canvas id="cv"></canvas>
+  <div id="camera"><svg id="logo" viewBox="-60 -90 1400 420"></svg></div>
+  <canvas id="cvTopo"></canvas>
+  <div id="flash"></div>
+  <div id="tempoGrande">0,00 s</div>
+</div>
+
+<aside class="dir">
+  <h3 id="tituloProp">Espada</h3>
+  <div class="campo"><span>X</span><input id="pX" type="range" min="-900" max="900" step="1"><output id="oX"></output></div>
+  <div class="campo"><span>Y</span><input id="pY" type="range" min="-500" max="500" step="1"><output id="oY"></output></div>
+  <div class="campo"><span>Giro °</span><input id="pR" type="range" min="-1080" max="1080" step="1"><output id="oR"></output></div>
+  <div class="campo"><span>Tamanho</span><input id="pS" type="range" min="0" max="6" step=".01"><output id="oS"></output></div>
+  <div class="campo"><span>Opacidade</span><input id="pO" type="range" min="0" max="1" step=".01"><output id="oO"></output></div>
+  <div class="campo"><span>Chegada</span><select id="pE" style="grid-column: 2 / 4"></select></div>
+  <div class="linha">
+    <button id="marcar">◆ Marcar quadro (K)</button>
+    <button id="apagarChave" class="perigo">Apagar quadro</button>
+    <button id="limparObj" class="perigo">Limpar objeto</button>
+  </div>
+  <p class="dica">"Chegada" é o jeito de chegar neste quadro: suave, freia, mola (passa e volta), quique, pulo (troca na hora)...</p>
+
+  <h3>Sons e efeitos</h3>
+  <select id="novoEfeito" style="width:100%"></select>
+  <div class="linha">
+    <button id="addEfeito" class="forte">+ Adicionar no tempo atual</button>
+    <button id="ouvir">▶ Ouvir</button>
+  </div>
+  <div id="propEvento" style="display:none">
+    <h3>Selecionado</h3>
+    <div class="campo"><span>Tempo s</span><input id="eT" type="number" step=".05" min="0" style="grid-column: 2 / 4; width:auto"></div>
+    <div class="campo"><span>Força</span><input id="eF" type="range" min=".2" max="2" step=".05"><output id="oF"></output></div>
+    <div class="campo"><span>Onde</span><select id="eA" style="grid-column: 2 / 4"></select></div>
+    <button id="apagarEvento" class="perigo">Apagar este som/efeito</button>
+  </div>
+  <p class="dica">Efeitos visuais (clarão, faíscas, desenhar...) só aparecem quando você aperta Tocar.</p>
+</aside>
+
+<section id="linhaTempo">
+  <div id="nomesTrilhas"></div>
+  <div id="areaTrilhas"><div id="trilhas"><div id="agulha"></div></div></div>
+</section>
+<div id="aviso"></div>
+
+<script src="motor.js"></script>
+<script>
+// ---------- palco dentro da página (o motor foi feito para tela cheia) ----------
+const palco = document.getElementById('palco');
+function ajustarPalco() {
+  const d = devicePixelRatio || 1, r = palco.getBoundingClientRect(); W = r.width; H = r.height;
+  for (const [c, x] of [[cv, cx], [cvTopo, cxTopo]]) { c.width = W * d; c.height = H * d; x.setTransform(d, 0, 0, d, 0, 0); }
+}
+addEventListener('resize', () => { ajustarPalco(); desenharTrilhas(); });
+const telaOriginal = tela;
+tela = (x, y) => { const [a, b] = telaOriginal(x, y), r = cv.getBoundingClientRect(); return [a - r.left, b - r.top]; };
+
+// ---------- estado ----------
+const ALVOS = Object.keys(ROTEIRO_ALVOS);
+const PX_S = 120; // pixels por segundo na linha do tempo
+let R, tempo = 0, objSel = 'espada', chaveSel = null, eventoSel = null, tocando = false, inicioToque = 0;
+
+function novoRoteiro() {
+  return {
+    nome: 'Minha abertura', duracao: 6000, fundo: 'azul',
+    alvos: {
+      camera: [{ t: 0, x: 0, y: 0, r: 0, s: 1.6, o: 1, ease: 'suave' }, { t: 3200, x: 0, y: 0, r: 0, s: 1, o: 1, ease: 'freia' }],
+      escudo: [{ t: 0, x: 0, y: 0, r: 0, s: 0, o: 0, ease: 'suave' }, { t: 600, x: 0, y: 0, r: 0, s: 1, o: 1, ease: 'mola' }],
+      espada: [{ t: 0, x: 600, y: -300, r: -200, s: 1, o: 0, ease: 'suave' }, { t: 900, x: 600, y: -300, r: -200, s: 1, o: 1, ease: 'pulo' }, { t: 1700, x: 0, y: 0, r: 0, s: 1, o: 1, ease: 'acelera' }],
+      nome: [{ t: 0, x: 0, y: 0, r: 0, s: 2.4, o: 0, ease: 'suave' }, { t: 3300, x: 0, y: 0, r: 0, s: 2.4, o: 0, ease: 'pulo' }, { t: 3650, x: 0, y: 0, r: 0, s: 1, o: 1, ease: 'acelera' }],
+      sub: [{ t: 0, x: 0, y: 0, r: 0, s: 1, o: 0, ease: 'suave' }, { t: 3900, x: 0, y: 0, r: 0, s: 1, o: 0, ease: 'pulo' }, { t: 4800, x: 0, y: 0, r: 0, s: 1, o: 1, ease: 'suave' }],
+      risco: [{ t: 0, x: 0, y: 0, r: 0, s: 1, o: 0, ease: 'suave' }, { t: 3800, x: 0, y: 0, r: 0, s: 1, o: 0, ease: 'pulo' }, { t: 4200, x: 0, y: 0, r: 0, s: 1, o: 1, ease: 'freia' }]
+    },
+    eventos: [
+      { t: 450, tipo: 'clang', alvo: 'escudo', forca: .8 },
+      { t: 1350, tipo: 'whoosh', alvo: 'espada', forca: 1.2 },
+      { t: 1700, tipo: 'pancada', alvo: 'escudo', forca: 1 },
+      { t: 1700, tipo: 'faiscas', alvo: 'escudo', forca: 1.2 },
+      { t: 1700, tipo: 'tremer', alvo: 'camera', forca: 1 },
+      { t: 2400, tipo: 'tensao', alvo: 'camera', forca: .8 },
+      { t: 3650, tipo: 'flash', alvo: 'camera', forca: .8 },
+      { t: 3650, tipo: 'braam', alvo: 'camera', forca: 1 },
+      { t: 3650, tipo: 'taiko', alvo: 'camera', forca: 1 }
+    ]
+  };
+}
+
+// ---------- guardar no navegador ----------
+const CHAVE = 'grafho-aberturas';
+const lerSalvas = () => { try { return JSON.parse(localStorage.getItem(CHAVE)) || []; } catch { return []; } };
+const gravarSalvas = l => localStorage.setItem(CHAVE, JSON.stringify(l));
+function avisar(t) { const a = document.getElementById('aviso'); a.textContent = t; a.style.opacity = 1; clearTimeout(avisar.t); avisar.t = setTimeout(() => a.style.opacity = 0, 2200); }
+function atualizarSalvas() {
+  const s = document.getElementById('salvas'), l = lerSalvas();
+  s.innerHTML = '<option value="">— guardadas (' + l.length + ') —</option>' + l.map((r, i) => `<option value="${i}">${r.nome}</option>`).join('');
+}
+setInterval(() => localStorage.setItem(CHAVE + '-rascunho', JSON.stringify(R)), 3000);
+
+// ---------- montar a interface ----------
+const $id = id => document.getElementById(id);
+$id('fundoSel').innerHTML = Object.keys(FUNDOS).map(f => `<option>${f}</option>`).join('');
+$id('pE').innerHTML = Object.keys(EASES).map(e => `<option>${e}</option>`).join('');
+$id('novoEfeito').innerHTML = '<optgroup label="Sons">' + Object.entries(EFEITOS).filter(([, e]) => e.som).map(([k, e]) => `<option value="${k}">${e.rotulo}</option>`).join('') + '</optgroup>'
+  + '<optgroup label="Efeitos visuais">' + Object.entries(EFEITOS).filter(([, e]) => e.fx).map(([k, e]) => `<option value="${k}">${e.rotulo}</option>`).join('') + '</optgroup>';
+$id('eA').innerHTML = ALVOS.map(a => `<option value="${a}">${ROTEIRO_ALVOS[a].rotulo}</option>`).join('');
+
+function carregar(r) {
+  parar();
+  R = JSON.parse(JSON.stringify(r));
+  for (const a of ALVOS) R.alvos[a] = R.alvos[a] || [];
+  R.eventos = R.eventos || [];
+  $id('nome').value = R.nome; $id('duracao').value = R.duracao / 1000; $id('fundoSel').value = R.fundo;
+  chaveSel = eventoSel = null; tempo = 0;
+  montar(); fundo.style.background = FUNDOS[R.fundo]; fundo.style.opacity = 1;
+  ligarArrasto(); tudoDeNovo();
+}
+function tudoDeNovo() { desenharObjs(); desenharTrilhas(); mostrarQuadro(); preencherProps(); }
+
+function desenharObjs() {
+  $id('listaObjs').innerHTML = ALVOS.map(a => `<div class="obj ${a === objSel ? 'sel' : ''}" data-a="${a}">${ROTEIRO_ALVOS[a].rotulo}<small>${R.alvos[a].length} ◆</small></div>`).join('');
+  document.querySelectorAll('.obj').forEach(d => d.onclick = () => selecionarObj(d.dataset.a));
+}
+function selecionarObj(a) { objSel = a; chaveSel = null; tudoDeNovo(); }
+
+// ---------- linha do tempo ----------
+const fmt = ms => (ms / 1000).toFixed(2).replace('.', ',') + ' s';
+function desenharTrilhas() {
+  const larg = Math.max(R.duracao / 1000 * PX_S + 60, $id('areaTrilhas').clientWidth);
+  const tr = $id('trilhas'); tr.style.width = larg + 'px';
+  let h = '<div class="regua" id="regua">';
+  for (let s = 0; s <= R.duracao / 1000 + .001; s += .5) h += `<div class="marca" style="left:${s * PX_S}px">${Number.isInteger(s) ? s + 's' : ''}</div>`;
+  h += '</div>';
+  for (const a of ALVOS) {
+    h += `<div class="trilha ${a === objSel ? 'sel' : ''}" data-a="${a}">` + R.alvos[a].map((k, i) =>
+      `<div class="chave ${a === objSel && chaveSel === k ? 'sel' : ''}" data-a="${a}" data-i="${i}" style="left:${k.t / 1000 * PX_S}px" title="${fmt(k.t)}"></div>`).join('') + '</div>';
+  }
+  // eventos em faixas para não sobrepor
+  const faixas = [[], []];
+  h += '<div class="trilha" style="height:52px" id="trilhaEventos">' + R.eventos.map((e, i) => {
+    const x = e.t / 1000 * PX_S, f = faixas.findIndex(l => !l.some(v => Math.abs(v - x) < 70)); const fx = f < 0 ? 0 : f; faixas[fx].push(x);
+    const ef = EFEITOS[e.tipo] || { rotulo: e.tipo };
+    return `<div class="evento ${ef.fx ? 'fx' : ''} ${eventoSel === e ? 'sel' : ''}" data-i="${i}" style="left:${x}px;top:${3 + fx * 25}px" title="${fmt(e.t)}">${ef.rotulo.split(' ')[0]} ${ef.rotulo.split(' ').slice(1, 3).join(' ')}</div>`;
+  }).join('') + '</div>';
+  tr.innerHTML = h + '<div id="agulha"></div>';
+  $id('nomesTrilhas').innerHTML = '<div class="regua"></div>' + ALVOS.map(a => `<div class="${a === objSel ? 'sel' : ''}">${ROTEIRO_ALVOS[a].rotulo}</div>`).join('') + '<div style="height:52px">Sons e efeitos</div>';
+  moverAgulha();
+
+  $id('regua').onpointerdown = e => { arrastarTempo(e); const mv = ev => arrastarTempo(ev); addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true }); };
+  document.querySelectorAll('.trilha[data-a]').forEach(t => t.ondblclick = e => { if (e.target !== t) return; objSel = t.dataset.a; irPara(xParaTempo(e)); marcarQuadro(); });
+  document.querySelectorAll('.chave').forEach(d => arrastavelNoTempo(d, () => R.alvos[d.dataset.a][+d.dataset.i], k => { objSel = d.dataset.a; chaveSel = k; eventoSel = null; }));
+  document.querySelectorAll('.evento').forEach(d => arrastavelNoTempo(d, () => R.eventos[+d.dataset.i], ev => { eventoSel = ev; chaveSel = null; }));
+}
+const xParaTempo = e => Math.max(0, Math.min(R.duracao, (e.clientX - $id('trilhas').getBoundingClientRect().left) / PX_S * 1000));
+function arrastarTempo(e) { irPara(Math.round(xParaTempo(e) / 10) * 10); }
+function arrastavelNoTempo(d, item, aoSelecionar) {
+  d.onpointerdown = e => {
+    e.stopPropagation(); const obj = item(); aoSelecionar(obj);
+    const x0 = e.clientX, t0 = obj.t; let mexeu = false;
+    const mv = ev => { mexeu = true; obj.t = Math.max(0, Math.min(R.duracao, Math.round((t0 + (ev.clientX - x0) / PX_S * 1000) / 10) * 10)); d.style.left = obj.t / 1000 * PX_S + 'px'; d.title = fmt(obj.t); };
+    addEventListener('pointermove', mv);
+    addEventListener('pointerup', () => { removeEventListener('pointermove', mv); if (!mexeu) irPara(obj.t); tudoDeNovo(); if (eventoSel && !mexeu) ouvirEvento(eventoSel); }, { once: true });
+  };
+}
+function moverAgulha() { const a = $id('agulha'); if (a) a.style.left = tempo / 1000 * PX_S + 'px'; $id('tempoGrande').textContent = fmt(tempo); }
+function irPara(t) { if (tocando) parar(); tempo = t; mostrarQuadro(); preencherProps(); moverAgulha(); }
+
+// ---------- palco ----------
+function mostrarQuadro() {
+  document.getAnimations().forEach(a => { if (a.effect?.target !== $id('aviso')) a.cancel(); });
+  aplicarRoteiro(R, tempo);
+}
+function valorAtual(a) { return valorEm(R.alvos[a], tempo) || { ...PADRAO_QUADRO }; }
+function chaveNoTempo(a) { return R.alvos[a].find(k => Math.abs(k.t - tempo) < 15); }
+// muda um valor do objeto no tempo atual (cria quadro se não houver)
+function mudar(campos) {
+  let k = chaveNoTempo(objSel);
+  if (!k) { k = { t: Math.round(tempo), ...valorAtual(objSel), ease: $id('pE').value || 'suave' }; R.alvos[objSel].push(k); R.alvos[objSel].sort((a, b) => a.t - b.t); }
+  Object.assign(k, campos); chaveSel = k;
+  mostrarQuadro(); preencherProps(); desenharTrilhas(); desenharObjs();
+}
+function marcarQuadro() { mudar({}); avisar('Quadro-chave marcado em ' + fmt(tempo)); }
+
+function preencherProps() {
+  const v = valorAtual(objSel), k = chaveNoTempo(objSel);
+  $id('tituloProp').textContent = ROTEIRO_ALVOS[objSel].rotulo + (k ? ' ◆' : '');
+  for (const [c, id, casas] of [['x', 'X', 0], ['y', 'Y', 0], ['r', 'R', 0], ['s', 'S', 2], ['o', 'O', 2]]) {
+    $id('p' + id).value = v[c]; $id('o' + id).textContent = (+v[c]).toFixed(casas);
+  }
+  $id('pE').value = k?.ease || 'suave';
+  const ev = eventoSel; $id('propEvento').style.display = ev ? '' : 'none';
+  if (ev) { $id('eT').value = (ev.t / 1000).toFixed(2); $id('eF').value = ev.forca ?? 1; $id('oF').textContent = (+(ev.forca ?? 1)).toFixed(2); $id('eA').value = ev.alvo || 'camera'; }
+}
+for (const [c, id] of [['x', 'X'], ['y', 'Y'], ['r', 'R'], ['s', 'S'], ['o', 'O']]) $id('p' + id).oninput = e => mudar({ [c]: +e.target.value });
+$id('pE').onchange = e => { const k = chaveNoTempo(objSel); if (k) { k.ease = e.target.value; mostrarQuadro(); } };
+
+// arrastar objetos direto no palco
+function ligarArrasto() {
+  for (const a of ALVOS) {
+    const el = $(ROTEIRO_ALVOS[a].sel); if (!el) continue;
+    el.classList.add('alca');
+    el.onpointerdown = e => {
+      if (a === 'camera' && e.target.closest('#icone, #texto')) return; // câmera: só pelo fundo
+      e.stopPropagation(); e.preventDefault();
+      if (objSel !== a) { objSel = a; chaveSel = null; tudoDeNovo(); }
+      const escala = (a === 'camera' ? svg : el.parentNode).getScreenCTM().a;
+      const v0 = valorAtual(a), x0 = e.clientX, y0 = e.clientY;
+      const mv = ev => mudar({ x: Math.round(v0.x + (ev.clientX - x0) / escala), y: Math.round(v0.y + (ev.clientY - y0) / escala) });
+      addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true });
+    };
+  }
+}
+palco.addEventListener('pointerdown', e => { // arrastar no vazio = mover a câmera
+  if (e.target.closest('#icone, #texto')) return;
+  const v0 = valorAtual('camera'), x0 = e.clientX, y0 = e.clientY, escala = svg.getScreenCTM().a;
+  if (objSel !== 'camera') { objSel = 'camera'; chaveSel = null; tudoDeNovo(); }
+  const mv = ev => mudar({ x: Math.round(v0.x + (ev.clientX - x0) / escala), y: Math.round(v0.y + (ev.clientY - y0) / escala) });
+  addEventListener('pointermove', mv); addEventListener('pointerup', () => removeEventListener('pointermove', mv), { once: true });
+});
+palco.addEventListener('wheel', e => {
+  e.preventDefault(); const v = valorAtual(objSel);
+  if (e.shiftKey) mudar({ s: Math.max(0, +(v.s * (e.deltaY < 0 ? 1.06 : 1 / 1.06)).toFixed(3)) });
+  else mudar({ r: Math.round(v.r + (e.deltaY < 0 ? 10 : -10)) });
+}, { passive: false });
+
+// ---------- sons e efeitos ----------
+function garantirSom() { if (!ac || !mestre) prepararSom(); somLigado = $id('somLig').checked; mestre.gain.value = somLigado ? .9 : 0; if (ac.state === 'suspended') ac.resume(); }
+function ouvirEvento(ev) { const e = EFEITOS[ev.tipo]; if (e?.som) { garantirSom(); e.som(0, ev.forca ?? 1); } }
+$id('ouvir').onclick = () => ouvirEvento({ tipo: $id('novoEfeito').value, forca: 1 });
+$id('addEfeito').onclick = () => {
+  const ev = { t: Math.round(tempo), tipo: $id('novoEfeito').value, alvo: objSel, forca: 1 };
+  R.eventos.push(ev); eventoSel = ev; chaveSel = null; ouvirEvento(ev); tudoDeNovo();
+};
+$id('eT').onchange = e => { eventoSel.t = Math.max(0, Math.min(R.duracao, Math.round(+e.target.value * 1000))); tudoDeNovo(); };
+$id('eF').oninput = e => { eventoSel.forca = +e.target.value; $id('oF').textContent = (+e.target.value).toFixed(2); };
+$id('eF').onchange = () => ouvirEvento(eventoSel);
+$id('eA').onchange = e => { eventoSel.alvo = e.target.value; };
+$id('apagarEvento').onclick = () => apagarSelecionado();
+
+function apagarSelecionado() {
+  if (eventoSel) { R.eventos = R.eventos.filter(e => e !== eventoSel); eventoSel = null; }
+  else { const k = chaveSel || chaveNoTempo(objSel); if (k) R.alvos[objSel] = R.alvos[objSel].filter(x => x !== k); chaveSel = null; }
+  tudoDeNovo();
+}
+$id('marcar').onclick = marcarQuadro;
+$id('apagarChave').onclick = () => { eventoSel = null; apagarSelecionado(); };
+$id('limparObj').onclick = () => { if (confirm('Apagar todos os quadros de ' + ROTEIRO_ALVOS[objSel].rotulo + '?')) { R.alvos[objSel] = []; chaveSel = null; tudoDeNovo(); } };
+
+// ---------- tocar ----------
+function tocar() {
+  if (tocando) return parar();
+  garantirSom();
+  const desde = tempo >= R.duracao - 20 ? 0 : tempo;
+  montar(); ligarArrasto(); P = []; pintor = pintorTopo = null; modoEstrelas = false;
+  tocando = true; $id('tocar').textContent = '❚❚ Pausar';
+  tocarRoteiro(R, desde);
+  inicioToque = performance.now() - desde;
+  const passo = () => {
+    if (!tocando) return;
+    tempo = Math.min(R.duracao, performance.now() - inicioToque); moverAgulha();
+    if (tempo >= R.duracao) { setTimeout(() => { if (tocando) parar(); }, 900); return; }
+    requestAnimationFrame(passo);
+  };
+  passo();
+}
+function parar() {
+  if (!tocando) return;
+  tocando = false; roteiroAtivo = null; timers.forEach(clearTimeout); timers = [];
+  $id('tocar').textContent = '▶ Tocar (espaço)';
+  if (mestre && ac) { mestre.gain.setTargetAtTime(0, ac.currentTime, .05); mestre = null; }
+  montar(); ligarArrasto(); fundo.style.background = FUNDOS[R.fundo]; fundo.style.opacity = 1; modoEstrelas = false;
+  mostrarQuadro(); preencherProps();
+}
+$id('tocar').onclick = tocar;
+$id('parar').onclick = () => { parar(); irPara(0); };
+
+// ---------- topo ----------
+$id('nome').oninput = e => R.nome = e.target.value;
+$id('duracao').onchange = e => { R.duracao = Math.round(Math.max(1, Math.min(20, +e.target.value)) * 1000); tempo = Math.min(tempo, R.duracao); tudoDeNovo(); };
+$id('fundoSel').onchange = e => { R.fundo = e.target.value; fundo.style.background = FUNDOS[R.fundo]; };
+$id('novo').onclick = () => { if (confirm('Começar uma abertura nova? (a atual não guardada será perdida)')) carregar(novoRoteiro()); };
+$id('guardar').onclick = () => {
+  const l = lerSalvas(), i = l.findIndex(r => r.nome === R.nome);
+  if (i >= 0) l[i] = R; else l.push(R);
+  gravarSalvas(l); atualizarSalvas(); avisar('Guardada: ' + R.nome);
+};
+$id('salvas').onchange = e => { if (e.target.value !== '') carregar(lerSalvas()[+e.target.value]); e.target.value = ''; };
+$id('apagarSalva').onclick = () => {
+  const l = lerSalvas(), i = l.findIndex(r => r.nome === R.nome);
+  if (i < 0) return avisar('Esta abertura não está guardada.');
+  if (confirm('Apagar "' + R.nome + '" das guardadas?')) { l.splice(i, 1); gravarSalvas(l); atualizarSalvas(); avisar('Apagada.'); }
+};
+function baixar(nome, texto, tipo) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([texto], { type: tipo })); a.download = nome; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+$id('exportar').onclick = () => baixar((R.nome || 'abertura').replace(/[^\w-]+/g, '_') + '.json', JSON.stringify(R, null, 1), 'application/json');
+$id('importar').onclick = () => $id('arquivo').click();
+$id('arquivo').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try { carregar(JSON.parse(await f.text())); avisar('Aberta: ' + R.nome); } catch { avisar('Arquivo inválido.'); }
+  e.target.value = '';
+};
+$id('paraHub').onclick = () => {
+  const l = lerSalvas();
+  if (!l.some(r => r.nome === R.nome)) { l.push(R); gravarSalvas(l); atualizarSalvas(); }
+  baixar('minhas-aberturas.js', '// Aberturas criadas no editor (editor.html → "Mandar para o hub").\n// Coloque este arquivo na pasta Abertura do hub (substituindo o antigo).\nwindow.MINHAS_ABERTURAS = ' + JSON.stringify(l, null, 1) + ';\n', 'text/javascript');
+  avisar('Baixado minhas-aberturas.js (' + l.length + ' aberturas) — coloque na pasta Abertura');
+};
+
+// ---------- teclado ----------
+addEventListener('keydown', e => {
+  if (e.target.matches('input:not([type=range]), select')) return;
+  if (e.key === ' ') { e.preventDefault(); tocar(); }
+  else if (e.key === 'Delete' || e.key === 'Backspace') apagarSelecionado();
+  else if (e.key.toLowerCase() === 'k') marcarQuadro();
+  else if (e.key === 'ArrowRight') irPara(Math.min(R.duracao, tempo + (e.shiftKey ? 1000 : 100)));
+  else if (e.key === 'ArrowLeft') irPara(Math.max(0, tempo - (e.shiftKey ? 1000 : 100)));
+});
+
+// ---------- início ----------
+ajustarPalco(); atualizarSalvas();
+let rascunho = null; try { rascunho = JSON.parse(localStorage.getItem(CHAVE + '-rascunho')); } catch { }
+carregar(rascunho && rascunho.alvos ? rascunho : novoRoteiro());
+</script>
+</body>
+</html>
