@@ -39,6 +39,7 @@
   <button data-v="3">3 · Constelação</button>
   <button data-v="4">4 · Ignição</button>
   <button data-v="5">5 · Corte</button>
+  <button data-v="6">6 · Lâmina</button>
   <button id="repetir">↻ Repetir</button>
   <button id="som">🔊 Som ligado</button>
 </div>
@@ -50,7 +51,7 @@
 const NOS = {
   A: [92, 41, '#1aa9d8', 8],   B: [168, 89, '#1597c6', 8],   C: [203, 172, '#0b5d7d', 8.5],
   D: [32, 205, '#0b5d7d', 8.5], E: [193, 68, '#20bfe9', 7.5], F: [212, 51, '#1290bd', 8.5],
-  G: [262, 8, '#22c4ec', 8],   H: [162, 32, '#22c4ec', 8],   I: [224, 103, '#22c4ec', 8]
+  P: [-4, 238, '#0a5878', 6.5], G: [262, 8, '#22c4ec', 8],   H: [162, 32, '#22c4ec', 8],   I: [224, 103, '#22c4ec', 8]
 };
 const ESCUDO = [['A', 'D'], ['A', 'B'], ['A', 'C'], ['D', 'C'], ['B', 'C']];
 const PUNHO = [['H', 'F'], ['H', 'E'], ['F', 'I'], ['E', 'I']];
@@ -104,8 +105,10 @@ function montar() {
       <g id="escudoLinhas">${ESCUDO.map(([a, b]) => linha(a, b, '#0d6788', 'esc')).join('')}</g>
       <g id="espada">
         <line class="lin" id="lamina" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8" pathLength="1" stroke="url(#gEsp)" stroke-width="4.5"/>
+        <line id="reflexo" x1="${PONTA[0]}" y1="${PONTA[1]}" x2="262" y2="8" pathLength="1" stroke="#ffffff" stroke-width="5" stroke-linecap="round"
+              stroke-dasharray="0.07 1.3" stroke-dashoffset="1.2" filter="url(#brilho)" opacity="0"/>
         ${PUNHO.map(([a, b]) => linha(a, b, '#1a9fcd', 'pun')).join('')}
-        ${['E', 'F', 'G', 'H', 'I'].map(no).join('')}
+        ${['P', 'E', 'F', 'G', 'H', 'I'].map(no).join('')}
       </g>
       <g id="escudoNos">${['A', 'B', 'C', 'D'].map(no).join('')}</g>
     </g>
@@ -140,7 +143,7 @@ function pop(el, delay, dur = 450) {
     { transform: 'scale(1)', opacity: 1 }
   ], { delay, duration: dur });
 }
-function some(el, delay = 0) { return anim(el, [{ opacity: 0 }, { opacity: 0 }], { delay: 0, duration: 1 + delay }); }
+function some(el, delay = 0) { return anim(el, [{ opacity: 0 }, { opacity: 0 }], { delay: 0, duration: 1 + delay, fill: 'none' }); }
 function flash(delay, forca = .9, dur = 650) {
   anim(flashEl, [{ opacity: 0 }, { opacity: forca, offset: .08 }, { opacity: 0 }], { delay, duration: dur, easing: 'ease-out' });
 }
@@ -291,7 +294,7 @@ function v1() {
   desenhar($('#lamina'), 200, 900, 'cubic-bezier(.5,0,.3,1)');
   const seq = [['#lAD', 700], ['#lAB', 900], ['#lAC', 1050], ['#lDC', 1200], ['#lBC', 1350], ['#lHF', 1050], ['#lHE', 1150], ['#lFI', 1250], ['#lEI', 1350]];
   seq.forEach(([s, d]) => desenhar($(s), d, 520));
-  const nos = { D: 300, B: 600, E: 820, F: 900, G: 1050, A: 1150, H: 1250, C: 1550, I: 1650 };
+  const nos = { P: 180, D: 300, B: 600, E: 820, F: 900, G: 1050, A: 1150, H: 1250, C: 1550, I: 1650 };
   Object.entries(nos).forEach(([n, d]) => pop($('#n' + n), d));
 
   anim($('#icone'), [{ filter: 'drop-shadow(0 0 0 #16c6f2)' }, { filter: 'drop-shadow(0 0 22px #16c6f2)', offset: .3 }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: 1950, duration: 1300, fill: 'none' });
@@ -303,7 +306,7 @@ function v1() {
   anim($('#tSub'), [{ opacity: 0, transform: 'translateY(16px)', letterSpacing: '12px' }, { opacity: 1, transform: 'none', letterSpacing: '0px' }], { delay: 3800, duration: 900 });
 
   if (ac) {
-    Object.values(nos).sort((a, b) => a - b).forEach((d, i) => nota(d / 1000, [392, 440, 494, 587, 659, 740, 784, 880, 988][i], 1.2, .1, 'triangle'));
+    Object.values(nos).sort((a, b) => a - b).forEach((d, i) => nota(d / 1000, [330, 392, 440, 494, 587, 659, 740, 784, 880, 988][i], 1.2, .1, 'triangle'));
     acorde(1.9, [196, 247, 294, 392], 3.5, .05);
     boom(3.3, 48, 2, .5); nota(3.35, 1175, 2.4, .08, 'sine');
   }
@@ -357,7 +360,7 @@ function v3() {
   anim(fundo, [{ opacity: 0 }, { opacity: 1 }], { duration: 2500 });
   anim($('#tudo'), [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], { duration: 5200, easing: 'cubic-bezier(.15,.6,.25,1)' });
 
-  const ordem = ['G', 'D', 'A', 'C', 'B', 'F', 'H', 'E', 'I'];
+  const ordem = ['G', 'D', 'A', 'C', 'B', 'F', 'H', 'E', 'I', 'P'];
   ordem.forEach((n, i) => {
     const rx = (Math.random() - .5) * 900, ry = (Math.random() - .5) * 500;
     anim($('#n' + n), [
@@ -382,7 +385,7 @@ function v3() {
   if (ac) {
     acorde(0, [55, 82.4, 110], 6.5, .09, 'sawtooth', 2.5);
     ruido(0, 2.4, 300, 90, .25, .7);
-    ordem.forEach((_, i) => nota(.7 + i * .17 + 1.1, [880, 988, 1175, 1319, 1480, 1760, 1976, 2349, 2637][i], 2.2, .045, 'sine'));
+    ordem.forEach((_, i) => nota(.7 + i * .17 + 1.1, [880, 988, 1175, 1319, 1480, 1760, 1976, 2349, 2637, 2960][i], 2.2, .045, 'sine'));
     boom(3.3, 41, 3, .7); acorde(3.3, [220, 277, 330, 440, 554], 4, .045, 'triangle', .9);
   }
   depois(6500, () => { modoEstrelas = false; });
@@ -467,6 +470,80 @@ function v5() {
   }
 }
 
+
+// =====================================================
+// 6 · LÂMINA — close na espada: reflexo, giro, crava no
+// escudo; silêncio; e só então o nome cai com tudo.
+// =====================================================
+function v6() {
+  const tudo = $('#tudo');
+  // câmera: centraliza o ponto (129,123) da espada com zoom s
+  const foco = s => `translate(${511 * s}px, ${2 * s - 5}px) scale(${s})`;
+  anim(tudo, [
+    { transform: foco(4.4), easing: 'linear' },
+    { transform: foco(3.7), offset: .3, easing: 'cubic-bezier(.5,0,.2,1)' },
+    { transform: foco(1.8), offset: .55, easing: 'ease-out' },
+    { transform: foco(1.65), offset: .86, easing: 'cubic-bezier(.7,0,.3,1)' },
+    { transform: 'translate(0px,0px) scale(1)', offset: .97 },
+    { transform: 'translate(0px,0px) scale(1)' }
+  ], { duration: 3800 });
+
+  // espada: entra no escuro, reflexo corre, gira e crava
+  const [ux, uy] = EIXO, p = d => `translate(${ux * d}px, ${uy * d}px)`;
+  anim($('#espada'), [
+    { transform: `${p(0)} rotate(-12deg)`, opacity: 0, filter: 'brightness(.3)', easing: 'ease-out' },
+    { opacity: 1, filter: 'brightness(1)', offset: .15 },
+    { transform: `${p(0)} rotate(0deg)`, offset: .48, easing: 'cubic-bezier(.6,0,.4,1)' },
+    { transform: `${p(240)} rotate(720deg)`, offset: .72, easing: 'ease-out' },
+    { transform: `${p(265)} rotate(720deg)`, offset: .82, easing: 'cubic-bezier(.8,0,1,.6)' },
+    { transform: `${p(-14)} rotate(720deg)`, offset: .9, easing: 'ease-out' },
+    { transform: `${p(4)} rotate(720deg)`, offset: .95, easing: 'ease-in-out' },
+    { transform: `${p(0)} rotate(720deg)`, opacity: 1, filter: 'brightness(1)' }
+  ], { duration: 2600 });
+
+  const reflexo = $('#reflexo');
+  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .85 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: 300, duration: 750, easing: 'ease-in-out' });
+
+  // escudo nasce do impacto
+  const impacto = .9 * 2600;
+  ESCUDO.forEach(([a, b], i) => desenhar($('#l' + a + b), impacto + 20 + i * 45, 260, 'cubic-bezier(.2,.9,.3,1)'));
+  ['B', 'D', 'A', 'C'].forEach((n, i) => pop($('#n' + n), impacto + i * 60, 380));
+  flash(impacto, .7, 450); tremer(impacto, 22, 560);
+  onda(NOS.B[0], NOS.B[1], impacto, 20); onda(NOS.D[0], NOS.D[1], impacto + 40, 26);
+  depois(impacto, () => { faiscas(NOS.B[0], NOS.B[1], 60, 11); faiscas(NOS.D[0], NOS.D[1], 45, 9); });
+  anim($('#icone'), [{ filter: 'drop-shadow(0 0 30px #16c6f2)' }, { filter: 'drop-shadow(0 0 3px #16c6f2)' }], { delay: impacto, duration: 1300 });
+  // segundo reflexo, devagar, no silêncio
+  anim(reflexo, [{ opacity: 0, strokeDashoffset: 1.25 }, { opacity: .8, offset: .15 }, { opacity: .8, offset: .8 }, { opacity: 0, strokeDashoffset: -.1 }], { delay: impacto + 500, duration: 900, easing: 'ease-in-out', fill: 'none' });
+
+  // o NOME cai com tudo
+  const nome = 3700, t = $('#tGrafho');
+  t.style.transformBox = 'fill-box'; t.style.transformOrigin = 'center';
+  anim(t, [
+    { transform: 'scale(2.6)', opacity: 0, filter: 'blur(10px)', easing: 'cubic-bezier(.8,0,1,.5)' },
+    { transform: 'scale(.97)', opacity: 1, filter: 'blur(0px)', offset: .55, easing: 'ease-out' },
+    { transform: 'scale(1)', opacity: 1, filter: 'blur(0px)' }
+  ], { delay: nome - 200, duration: 380 });
+  flash(nome - 20, .3, 350); tremer(nome - 20, 18, 500);
+  depois(nome - 20, () => {
+    for (let x = 320; x <= 1250; x += 62) faiscas(x, 190, 6, 4, '120,190,215');
+  });
+  desenhar($('#risco'), nome + 450, 230, 'cubic-bezier(.7,0,.2,1)'); some($('#risco'), nome + 450);
+  anim($('#risco'), [{ filter: 'drop-shadow(0 0 14px #bff6ff)' }, { filter: 'drop-shadow(0 0 0 #16c6f2)' }], { delay: nome + 450, duration: 900, fill: 'none' });
+  anim($('#tSub'), [{ opacity: 0, letterSpacing: '26px' }, { opacity: 1, letterSpacing: '0px' }], { delay: nome + 800, duration: 1100 });
+
+  if (ac) {
+    ruido(0, 1.2, 120, 260, .15, .6);          // ar grave do escuro
+    metal(.35, .22); ruido(.3, .7, 4000, 9000, .08, 6); // "shing" do reflexo
+    ruido(1.25, .25, 500, 2500, .2); ruido(1.5, .25, 2500, 600, .2); // giro
+    ruido(1.95, .35, 300, 3500, .3, 2);       // sobe e desce
+    const s = impacto / 1000; boom(s, 44, 2, 1); metal(s, .32);
+    metal(s + .6, .08);                        // reflexo no silêncio
+    const n = nome / 1000; boom(n - .02, 36, 2.8, 1); boom(n, 90, .6, .35);
+    acorde(n, [147, 220, 294, 370, 440], 4, .05, 'sawtooth', .04);
+    metal(n + .45, .2); ruido(n + .42, .3, 2000, 9000, .12, 3);
+  }
+}
+
 // =====================================================
 // CONTROLE
 // =====================================================
@@ -475,7 +552,8 @@ const VERSOES = {
   2: [v2, 'Encaixe', 'O escudo se monta, a espada entra balançando e trava com impacto.'],
   3: [v3, 'Constelação', 'Viagem pelas estrelas (estilo PS2); os pontos chegam do fundo e se ligam.'],
   4: [v4, 'Ignição', 'Energia acumula no centro e explode na logo (estilo Xbox).'],
-  5: [v5, 'Corte', 'Um golpe de espada corta a tela, acende a logo e o nome entra com glitch.']
+  5: [v5, 'Corte', 'Um golpe de espada corta a tela, acende a logo e o nome entra com glitch.'],
+  6: [v6, 'Lâmina', 'Close na espada: o reflexo corre, ela gira e crava no escudo. Silêncio. Aí o nome cai com tudo.']
 };
 let atual = 1;
 function rodar(v) {
