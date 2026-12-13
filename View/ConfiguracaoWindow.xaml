@@ -204,8 +204,8 @@
                         <WrapPanel>
                             <RadioButton x:Name="AberturaOpcao0" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="Sorteada" Margin="0,0,6,6" />
                             <RadioButton x:Name="AberturaOpcao1" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="1 · Duelo" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao2" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="2 · Névoa" Margin="0,0,6,6" />
-                            <RadioButton x:Name="AberturaOpcao3" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="3 · Núcleo" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao2" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="2 · Forja" Margin="0,0,6,6" />
+                            <RadioButton x:Name="AberturaOpcao3" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="3 · Galáxia" Margin="0,0,6,6" />
                             <RadioButton x:Name="AberturaOpcao4" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="4 · Fitas" Margin="0,0,6,6" />
                             <RadioButton x:Name="AberturaOpcao5" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="5 · Cubinho" Margin="0,0,6,6" />
                             <RadioButton x:Name="AberturaOpcao6" GroupName="Abertura" Style="{StaticResource ChipFiltro}" Content="6 · Pesadelo" Margin="0,0,6,6" />

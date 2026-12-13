@@ -57,7 +57,7 @@ namespace GrafhoGameHub.View {
 
             AtualizacaoService atualizacao = new AtualizacaoService();
             VersaoTexto.Text = $"Versão {atualizacao.VersaoAtual}"
-                               + (atualizacao.Instalado ? "" : " (sem instalador: não se atualiza)")
+                               + (atualizacao.Instalado ? "" : " (rodando pelo Visual Studio: não se atualiza)")
                                + (AtualizacaoService.VersaoPronta is string nova ? $"  ·  v{nova} já baixada, esperando o modo ocioso" : "");
 
             Segredos segredos = SegredosService.Carregar();

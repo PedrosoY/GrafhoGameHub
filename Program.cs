@@ -1,13 +1,15 @@
 using GrafhoGameHub.Service;
-using Velopack;
 
 namespace GrafhoGameHub {
     public static class Program {
         [STAThread]
         public static void Main(string[] args) {
-            // Precisa ser a primeira coisa: o Velopack usa isso
-            // na instalação e depois de cada atualização.
-            VelopackApp.Build().Run();
+            // Depois de uma atualização: espera a versão velha fechar.
+            if (args.Length == 2 && args[0] == "--esperar" && int.TryParse(args[1], out int velho)) {
+                try { System.Diagnostics.Process.GetProcessById(velho).WaitForExit(15000); } catch { }
+            }
+
+            AtualizacaoService.LimparSobras();
 
             // Processo guardião (modo admin): só espera e reabre o hub.
             if (args.Length == 2 && args[0] == "--guardiao" && int.TryParse(args[1], out int pid)) {
@@ -20,6 +22,9 @@ namespace GrafhoGameHub {
             if (!primeiro) {
                 return;
             }
+
+            // Aberturas (vão dentro do .exe) para a pasta de dados.
+            AberturaArquivos.Preparar();
 
             // Proxy da faculdade antes de qualquer conexão.
             RedeService.Aplicar(new ConfiguracaoService().Carregar());

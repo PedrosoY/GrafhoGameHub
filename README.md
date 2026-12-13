@@ -8,9 +8,9 @@ Quiosque dos jogos da GraFHO para as feiras da FHO. Ele:
 4. mantém os jogos que só existem na máquina (nada local é apagado);
 5. guarda avaliações e logs mesmo sem internet e manda para a pasta do Drive quando der.
 
-## Instalar numa máquina da feira
+## Usar numa máquina da feira (sem instalar)
 
-1. Baixe o `GrafhoHub-win-Setup.exe` da [última versão](https://github.com/PedrosoY/GrafhoGameHub/releases/latest) e rode. Não pede administrador.
+1. Baixe o `GrafhoGameHub.exe` da [última versão](https://github.com/PedrosoY/GrafhoGameHub/releases/latest), coloque numa pasta sua (Área de Trabalho, pendrive...) e dê dois cliques. É um arquivo só: não instala nada e não pede senha de administrador.
 2. O hub abre em tela cheia e já baixa os jogos.
 3. Para sair ou abrir as configurações: senha da feira (ESC 3x fecha um jogo travado).
 
@@ -60,7 +60,7 @@ Cada máquina manda lotes com nome único (nome da máquina + GUID); lote repeti
 
 - **Travas da feira**: Windows, Alt+Tab e Ctrl+Esc ficam sempre bloqueados. O **Modo admin** já vem ligado (abriu, está pronto para a feira): tira o Gerenciador de Tarefas do Ctrl+Alt+Del, mantém em tela cheia na frente, reabre se fechar e abre com o Windows — cada um com sua caixinha. Tudo é desfeito ao sair com a senha. Rodando pelo Visual Studio (com depurador) o guardião e o bloqueio do Gerenciador não ligam.
 - **Rede e proxy**: automático (proxy do Windows), manual ou sem proxy. O botão **Usar proxy da faculdade (RA)** preenche `proxylab2.uniararas.br:8080`; digite RA e senha. O login fica só na máquina (protegido pelo Windows) e o hub nunca pede sozinho.
-- **Abertura**: 6 aberturas animadas com som (`Abertura/aberturas.html`): Duelo (ação), Névoa (estilo PS2), Núcleo (estilo Xbox clássico), Fitas (estilo Xbox 360), Cubinho (estilo GameCube) e Pesadelo (terror). Sorteadas a cada vez que o hub abre (sem repetir a anterior) ou uma fixa; botão **Assistir** nas configs. Clique ou tecla pula.
+- **Abertura**: 6 aberturas animadas com som (`Abertura/aberturas.html`): Duelo (ação), Forja (épico), Galáxia (espacial), Fitas (estilo Xbox 360), Cubinho (estilo GameCube) e Pesadelo (terror). Sorteadas a cada vez que o hub abre (sem repetir a anterior) ou uma fixa; botão **Assistir** nas configs. Clique ou tecla pula.
 - **Editor de aberturas** (`Abertura/editor.html`, abre direto no navegador): arraste espada, escudo, nome e câmera, marque quadros-chave, coloque sons e efeitos na linha do tempo. **Mandar para o hub** baixa o `minhas-aberturas.js`: coloque na pasta `Abertura` do hub e elas entram no sorteio. Espada e escudo também estão separados em `espada.svg` e `escudo.svg`.
 - **Jogos de navegador**: pasta do jogo sem `.exe` e com um `.html` (ou `Executavel=meujogo.html` no jogo.ini) abre dentro do hub, em tela cheia, sem barra do navegador. Jogos `.exe` que abrem em janela viram tela cheia sem bordas (Unity já abre em tela cheia).
 - **ESC ESC ESC** fecha qualquer jogo na hora (inclusive .html e jogos que abrem por um lançador).
@@ -70,8 +70,7 @@ Cada máquina manda lotes com nome único (nome da máquina + GUID); lote repeti
 ## Publicar uma versão nova
 
 ```powershell
-dotnet tool install -g vpk   # só na primeira vez
-.\publicar.ps1 1.0.1
+.\publicar.ps1 1.2.0
 ```
 
-Sempre aumente o número. As máquinas baixam a versão nova em segundo plano e instalam no próximo modo ocioso.
+Gera o `GrafhoGameHub.exe` único (o mesmo que o "Publicar" do Visual Studio com arquivo único) e cria o release no GitHub com ele e o `versao.txt`. Sempre aumente o número. As máquinas baixam o .exe novo em segundo plano (ao lado do atual, então a pasta precisa deixar gravar) e trocam no próximo modo ocioso, ao sair ou no botão "Focar na atualização".

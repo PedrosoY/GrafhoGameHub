@@ -225,7 +225,7 @@ namespace GrafhoGameHub {
 
         // Toca a abertura por cima de tudo; volta quando acabar (ou pularem).
         public async Task<bool> TocarAberturaAsync(int versao) {
-            string arquivo = Path.Combine(AppContext.BaseDirectory, "Abertura", "aberturas.html");
+            string arquivo = AberturaArquivos.Pagina;
 
             if (!File.Exists(arquivo) || _tocandoAbertura) {
                 return false;

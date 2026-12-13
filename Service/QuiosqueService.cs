@@ -80,21 +80,8 @@ namespace GrafhoGameHub.Service {
             }
         }
 
-        // O Velopack troca a pasta "current" a cada versão; o atalho
-        // "GRAFHO Game Hub.exe" na raiz da instalação sempre abre a mais nova.
-        public static string CaminhoAtalhoEstavel() {
-            string exe = Environment.ProcessPath ?? "";
-            string? pai = Path.GetDirectoryName(Path.GetDirectoryName(exe));
-
-            if (pai != null) {
-                string estavel = Path.Combine(pai, "GRAFHO Game Hub.exe");
-                if (File.Exists(estavel)) {
-                    return estavel;
-                }
-            }
-
-            return exe;
-        }
+        // O .exe único fica sempre no mesmo lugar (a atualização troca o arquivo).
+        public static string CaminhoAtalhoEstavel() => Environment.ProcessPath ?? "";
 
         // =====================================================
         // NUNCA DORMIR: avisa o Windows que o hub está em uso.
