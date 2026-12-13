@@ -40,6 +40,10 @@ namespace GrafhoGameHub.Model {
         // Gameplays para o modo de espera (pasta "videos" do jogo).
         public List<string> VideosGame { get; set; } = new List<string>();
 
+        // QR code da janela de avaliação (jogo.ini: LinkQr / TextoQr). Vazio = padrão das configurações.
+        public string LinkQr { get; set; } = string.Empty;
+        public string TextoQr { get; set; } = string.Empty;
+
         public string HtmlGame { get; set; } = string.Empty;
 
         public string ConteudoHtmlGame { get; set; } = string.Empty;

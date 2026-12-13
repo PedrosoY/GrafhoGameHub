@@ -17,12 +17,12 @@
         <Button Content="✕" Style="{StaticResource BotaoTexto}" FontSize="22" HorizontalAlignment="Right" VerticalAlignment="Top"
                 Margin="0,-14,-20,0" Click="Fechar_Click" ToolTip="Fechar (Esc)" Panel.ZIndex="1" IsTabStop="False" />
         <!-- QR: avaliar pelo celular -->
-        <StackPanel x:Name="PainelCelular" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,24,0" Orientation="Horizontal">
+        <StackPanel x:Name="PainelCelular" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,6,52,0" Orientation="Horizontal">
             <TextBlock VerticalAlignment="Center" TextAlignment="Right" Margin="0,0,12,0" Foreground="{StaticResource TextoSuave}" FontSize="13" LineHeight="18">
-                <Run Text="ou avalie" /><LineBreak /><Run Text="pelo celular" Foreground="{StaticResource Destaque}" FontWeight="SemiBold" />
+                <Run x:Name="TextoQr1" Text="ou avalie" /><LineBreak /><Run x:Name="TextoQr2" Text="pelo celular" Foreground="{StaticResource Destaque}" FontWeight="SemiBold" />
             </TextBlock>
-            <Border Background="#E4F6FC" Padding="10" CornerRadius="3">
-                <Image x:Name="QrCelular" Width="132" Height="132" RenderOptions.BitmapScalingMode="NearestNeighbor" />
+            <Border Background="#E4F6FC" Padding="7" CornerRadius="3">
+                <Image x:Name="QrCelular" Width="108" Height="108" RenderOptions.BitmapScalingMode="NearestNeighbor" />
             </Border>
         </StackPanel>
         <StackPanel Margin="0,0,250,0">

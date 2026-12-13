@@ -62,7 +62,9 @@ namespace GrafhoGameHub.Service {
             "Html",
             "Generos",
             "CriteriosAvaliacao",
-            "Capas"
+            "Capas",
+            "LinkQr",
+            "TextoQr"
                 };
 
 
@@ -459,6 +461,9 @@ namespace GrafhoGameHub.Service {
                     iconeEncontrado;
 
                 jogo.VideosGame = VitrineVideos.Encontrar(pastaDoJogo);
+
+                if (configuracoes.TryGetValue("LinkQr", out string? linkQr)) jogo.LinkQr = linkQr.Trim();
+                if (configuracoes.TryGetValue("TextoQr", out string? textoQr)) jogo.TextoQr = textoQr.Trim();
 
 
                 // =================================================

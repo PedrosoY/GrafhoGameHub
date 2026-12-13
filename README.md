@@ -21,7 +21,8 @@ Configurações e avaliações ficam fora da pasta do programa, então atualizar
 
 - Uma pasta por jogo dentro da pasta do Drive (ou dentro de uma subpasta `Jogos`).
 - Também vale `.zip`, `.rar` ou `.7z` com o nome do jogo. Se existir pasta e compactado com o mesmo nome, vale o mais novo; na dúvida, a pasta.
-- Dentro do jogo, opcional: `jogo.ini` (Nome, Executavel, Icone, Site, Html, Generos, CriteriosAvaliacao), `icon.png`/`cover.png` e `index.html`.
+- Dentro do jogo, opcional: `jogo.ini` (Nome, Executavel, Icone, Site, Html, Generos, CriteriosAvaliacao, LinkQr, TextoQr), `icon.png`/`cover.png` e `index.html`.
+- **QR code da avaliação:** `LinkQr=https://...` mostra um QR com o link do dev (o formulário de avaliação dele, por exemplo). `TextoQr=avalie no|nosso formulário` é o texto ao lado; o que vem depois da `|` fica em destaque. Com `LinkQr=avaliar`, o QR abre a página do hub para avaliar pelo celular. Se o jogo não tiver `LinkQr`, vale o `LinkQrPadrao` da configuração (o site da GRAFHO).
 - **Teste A/B de capas**: coloque 2+ imagens numa pasta `capas` dentro do jogo (ou `capa1.png`, `capa2.png`…, ou `Capas=a.png,b.png` no `jogo.ini`). A capa é sorteada ao abrir e a cada modo ocioso; o resumo mostra qual capa leva mais gente a jogar.
 - Em Configurações há o botão **Enviar para o Drive**, que sobe um jogo da máquina (pede login Google na primeira vez).
 
@@ -56,7 +57,7 @@ As máquinas não têm login Google, então um script pequeno grava na pasta com
 O que o script também faz:
 - **Painel de resultados**: botão nas Configurações do hub. Abre uma página com partidas, tempo médio, notas, falhas, a capa que mais converte no teste A/B e as horas de pico. Ele se atualiza sozinho (no máximo 15 min de atraso) e também atualiza a planilha "Resumo para os devs".
 - **Mais jogados**: o hub baixa o mesmo resumo para ordenar a lista com as partidas de todas as máquinas.
-- **Avaliar pelo celular**: a janela de avaliação mostra um QR code. A pessoa avalia no próprio celular, e a avaliação entra junto com as outras. O link vale 2 h e é assinado com o `TOKEN`.
+- **Avaliar pelo celular** (`LinkQr=avaliar` no jogo.ini): o QR da janela de avaliação abre uma página onde a pessoa avalia no próprio celular, e a avaliação entra junto com as outras. O link vale 2 h e é assinado com o `TOKEN`.
 - **`_antigos`**: guarda só as 2 últimas versões de cada jogo. As mais velhas vão para a lixeira do Drive.
 
 **Atualizar o script** (quando o `Codigo.gs` mudar): cole o código novo no mesmo projeto, por cima de tudo (o token e a pasta ficam nas Propriedades do script). Depois vá em **Implantar → Gerenciar implantações**, clique no lápis, escolha **Versão: Nova versão** e **Implantar**. A URL continua a mesma. Se o Google pedir, autorize de novo.

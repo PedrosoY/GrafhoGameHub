@@ -15,8 +15,18 @@ namespace GrafhoGameHub.View {
             DataContext = viewModel;
             // teclado: já começa na primeira nota (setas mudam, Tab vai para a próxima)
             try {
-                var qr = viewModel.JogoSelecionado == null ? null : Service.AvaliacaoCelularService.Qr(Service.AvaliacaoCelularService.Link(viewModel.JogoSelecionado));
-                if (qr == null) PainelCelular.Visibility = Visibility.Collapsed; else QrCelular.Source = qr;
+                var (link, texto) = viewModel.JogoSelecionado == null
+                    ? (null, string.Empty)
+                    : Service.AvaliacaoCelularService.Escolher(viewModel.JogoSelecionado, viewModel.Configuracao);
+                var qr = Service.AvaliacaoCelularService.Qr(link);
+                if (qr == null) {
+                    PainelCelular.Visibility = Visibility.Collapsed;
+                } else {
+                    QrCelular.Source = qr;
+                    string[] partes = texto.Split('|', 2);
+                    TextoQr1.Text = partes[0].Trim();
+                    TextoQr2.Text = partes.Length > 1 ? partes[1].Trim() : string.Empty;
+                }
             } catch {
                 PainelCelular.Visibility = Visibility.Collapsed;
             }

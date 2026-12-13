@@ -16,6 +16,10 @@ namespace GrafhoGameHub.Model {
         public bool ImpedirSuspensao { get; set; } = true;          // nunca dorme/hiberna/apaga a tela
         public int MinutosParaOcioso { get; set; } = 5;
         public bool SugerirAvaliacao { get; set; } = true;          // tela de avaliar depois de cada jogo
+        // QR da janela de avaliação quando o jogo não define o seu (LinkQr no jogo.ini).
+        // "avaliar" = página do script para avaliar pelo celular; vazio = sem QR.
+        public string LinkQrPadrao { get; set; } = "https://sites.google.com/view/grafho";
+        public string TextoQrPadrao { get; set; } = "conheça a|GRAFHO";
 
         // ===== ABERTURA =====
         public int Abertura { get; set; }                           // 0 = sorteada, 1..6 = fixa
