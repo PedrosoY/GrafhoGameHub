@@ -19,6 +19,8 @@ namespace GrafhoGameHub.Service.Drive {
     // =====================================================
     public class EnviadorScript {
         // Dados que cada máquina gera dentro da pasta do jogo: não sobem como parte do jogo.
+        private const int Lote = 40; // arquivos por chamada ao script
+
         private static readonly string[] PastasLocais = { "avaliacoes", "sessoes", "logs", "Saves" };
 
         private const int Pedaco = 8 * 1024 * 1024; // múltiplo de 256 KB (regra do Google)
@@ -42,38 +44,56 @@ namespace GrafhoGameHub.Service.Drive {
             int enviados = 0;
             await ChamarAsync(segredos, new { token = segredos.ScriptToken, acao = "iniciarJogo", jogo = nomeJogo, maquina = MaquinaService.Identificador }, ct);
 
-            for (int i = 0; i < arquivos.Length; i++) {
-                ct.ThrowIfCancellationRequested();
-                string relativo = Path.GetRelativePath(pastaJogoLocal, arquivos[i]).Replace('\\', '/');
-                long tamanho = new FileInfo(arquivos[i]).Length;
+            string[] relativos = arquivos.Select(a => Path.GetRelativePath(pastaJogoLocal, a).Replace('\\', '/')).ToArray();
+            bool emLote = true; // script antigo não tem "subirVarios": aí vai um por um
 
+            for (int i = 0; i < arquivos.Length;) {
+                ct.ThrowIfCancellationRequested();
                 progresso?.Report(new StatusSincronizacao($"Enviando {nomeJogo} para o Drive: {i + 1}/{arquivos.Length}", i * 100.0 / arquivos.Length));
 
-                string md5;
-                await using (FileStream f = File.OpenRead(arquivos[i])) {
-                    md5 = Convert.ToHexStringLower(await MD5.HashDataAsync(f, ct));
+                int quantos = emLote ? Math.Min(Lote, arquivos.Length - i) : 1;
+                var itens = new List<(string arquivo, string caminho, long tamanho, string md5)>();
+                for (int k = i; k < i + quantos; k++) {
+                    await using FileStream f = File.OpenRead(arquivos[k]);
+                    itens.Add((arquivos[k], relativos[k], f.Length, Convert.ToHexStringLower(await MD5.HashDataAsync(f, ct))));
                 }
 
-                RespostaScript r = await ChamarAsync(segredos, new {
-                    token = segredos.ScriptToken,
-                    acao = "subirArquivo",
-                    jogo = nomeJogo,
-                    maquina = MaquinaService.Identificador,
-                    caminho = relativo,
-                    tamanho,
-                    md5
-                }, ct);
-
-                if (r.Igual) {
-                    continue;
+                List<RespostaScript> respostas;
+                if (emLote) {
+                    try {
+                        RespostaScript r = await ChamarAsync(segredos, new {
+                            token = segredos.ScriptToken, acao = "subirVarios", jogo = nomeJogo, maquina = MaquinaService.Identificador,
+                            arquivos = itens.Select(x => new { caminho = x.caminho, tamanho = x.tamanho, md5 = x.md5 }).ToArray()
+                        }, ct);
+                        respostas = r.Resultados ?? new();
+                    } catch (ScriptDesatualizadoException) {
+                        emLote = false;
+                        continue;
+                    }
+                } else {
+                    var x = itens[0];
+                    respostas = new() { await ChamarAsync(segredos, new {
+                        token = segredos.ScriptToken, acao = "subirArquivo", jogo = nomeJogo, maquina = MaquinaService.Identificador,
+                        caminho = x.caminho, tamanho = x.tamanho, md5 = x.md5 }, ct) };
                 }
 
-                await EnviarBytesAsync(r.Url!, arquivos[i], tamanho, p => progresso?.Report(new StatusSincronizacao(
-                    $"Enviando {nomeJogo} para o Drive: {i + 1}/{arquivos.Length}", (i + p) * 100.0 / arquivos.Length)), ct);
-                enviados++;
+                if (respostas.Count == 0) throw new IOException("O script não respondeu nada para " + itens[0].caminho);
+
+                // o script pode parar antes do fim do lote (limite de tempo): o resto vai na próxima volta
+                for (int k = 0; k < respostas.Count; k++) {
+                    RespostaScript r = respostas[k];
+                    if (!r.Ok) throw new IOException($"O script recusou {itens[k].caminho}: {r.Erro}");
+                    if (r.Igual) continue;
+                    int indice = i + k;
+                    await EnviarBytesAsync(r.Url!, itens[k].arquivo, itens[k].tamanho, p => progresso?.Report(new StatusSincronizacao(
+                        $"Enviando {nomeJogo} para o Drive: {indice + 1}/{arquivos.Length}", (indice + p) * 100.0 / arquivos.Length)), ct);
+                    enviados++;
+                }
+                i += respostas.Count;
             }
 
-            await ChamarAsync(segredos, new { token = segredos.ScriptToken, acao = "concluirJogo", jogo = nomeJogo, maquina = MaquinaService.Identificador }, ct);
+            // a lista faz o script apagar sobras de um envio anterior interrompido
+            await ChamarAsync(segredos, new { token = segredos.ScriptToken, acao = "concluirJogo", jogo = nomeJogo, maquina = MaquinaService.Identificador, arquivos = relativos }, ct);
             progresso?.Report(new StatusSincronizacao($"{nomeJogo} está no Drive ({enviados} arquivo(s) enviados)", 100));
             return enviados;
         }
@@ -91,9 +111,8 @@ namespace GrafhoGameHub.Service.Drive {
 
             if (!r.Ok) {
                 if (r.Ocupado) throw new JogoOcupadoException(r.Erro ?? "outra máquina está enviando esse jogo");
-                throw new IOException(r.Erro?.Contains("ação desconhecida") == true
-                    ? "O script do Drive está desatualizado: cole o Codigo.gs novo e implante uma nova versão (veja o README)."
-                    : "O script recusou: " + r.Erro);
+                if (r.Erro?.Contains("ação desconhecida") == true) throw new ScriptDesatualizadoException();
+                throw new IOException("O script recusou: " + r.Erro);
             }
 
             return r;
@@ -144,8 +163,11 @@ namespace GrafhoGameHub.Service.Drive {
             public bool Ocupado { get; set; }
             public string? Url { get; set; }
             public string? Erro { get; set; }
+            public List<RespostaScript>? Resultados { get; set; }
         }
     }
 
     public class JogoOcupadoException(string mensagem) : IOException(mensagem);
+
+    public class ScriptDesatualizadoException() : IOException("O script do Drive está desatualizado: cole o Codigo.gs novo e implante uma nova versão (veja o README).");
 }

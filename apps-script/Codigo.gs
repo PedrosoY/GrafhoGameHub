@@ -25,6 +25,7 @@ function doPost(e) {
     if (req.token !== TOKEN) return json_({ ok: false, erro: 'token inválido' });
     if (req.acao === 'iniciarJogo') return iniciarJogo_(req);
     if (req.acao === 'subirArquivo') return subirArquivo_(req);
+    if (req.acao === 'subirVarios') return subirVarios_(req);
     if (req.acao === 'concluirJogo') return concluirJogo_(req);
     if (req.acao !== 'gravar') return json_({ ok: false, erro: 'ação desconhecida' });
     if (PASTAS_PERMITIDAS.indexOf(req.pasta) < 0) return json_({ ok: false, erro: 'pasta não permitida' });
@@ -205,39 +206,71 @@ function caminhoNaPasta_(pasta, partes, criar) {
 }
 
 function subirArquivo_(req) {
-  const jogo = nomeJogo_(req), base = pastaDosJogos_();
-  const partes = String(req.caminho || '').split(/[\\/]/).filter(function (p) { return p && p !== '.' && p !== '..'; });
-  if (!partes.length) return json_({ ok: false, erro: 'caminho inválido' });
-  const nome = partes.pop();
+  const base = pastaDosJogos_(), temp = pastaTemp_(req, base);
+  if (temp.erro) return json_(temp.erro);
+  return json_(subirUm_(req, base, temp.pasta, {}));
+}
 
-  const itTemp = base.getFoldersByName('.enviando ' + jogo);
-  if (!itTemp.hasNext()) return json_({ ok: false, erro: 'envio não iniciado' });
+/** Vários arquivos numa chamada só (jogos com centenas de arquivos pequenos). */
+function subirVarios_(req) {
+  const base = pastaDosJogos_(), temp = pastaTemp_(req, base);
+  if (temp.erro) return json_(temp.erro);
+  const cache = {}, resultados = [], inicio = Date.now();
+  const lista = req.arquivos || [];
+  for (let i = 0; i < lista.length; i++) {
+    if (Date.now() - inicio > 4 * 60 * 1000) break; // perto do limite de 6 min: o hub manda o resto depois
+    const a = lista[i];
+    try {
+      resultados.push(subirUm_({ jogo: req.jogo, caminho: a.caminho, tamanho: a.tamanho, md5: a.md5 }, base, temp.pasta, cache));
+    } catch (e) {
+      resultados.push({ ok: false, erro: String(e) });
+    }
+  }
+  return json_({ ok: true, resultados: resultados });
+}
+
+function pastaTemp_(req, base) {
+  const itTemp = base.getFoldersByName('.enviando ' + nomeJogo_(req));
+  if (!itTemp.hasNext()) return { erro: { ok: false, erro: 'envio não iniciado' } };
   const temp = itTemp.next();
-  if ((temp.getDescription() || '') !== String(req.maquina)) return json_({ ok: false, ocupado: true, erro: 'outra máquina assumiu o envio de ' + jogo });
+  if ((temp.getDescription() || '') !== String(req.maquina)) return { erro: { ok: false, ocupado: true, erro: 'outra máquina assumiu o envio de ' + nomeJogo_(req) } };
+  return { pasta: temp };
+}
 
-  const trava = LockService.getScriptLock();
-  trava.waitLock(30000);
-  let destino;
-  try { destino = caminhoNaPasta_(temp, partes, true); } finally { trava.releaseLock(); }
+function subirUm_(req, base, temp, cache) {
+  const jogo = nomeJogo_(req);
+  const partes = String(req.caminho || '').split(/[\\/]/).filter(function (p) { return p && p !== '.' && p !== '..'; });
+  if (!partes.length) return { ok: false, erro: 'caminho inválido' };
+  const nome = partes.pop();
+  const chave = partes.join('/');
+
+  let destino = cache['t:' + chave];
+  if (!destino) {
+    const trava = LockService.getScriptLock();
+    trava.waitLock(30000);
+    try { destino = caminhoNaPasta_(temp, partes, true); } finally { trava.releaseLock(); }
+    cache['t:' + chave] = destino;
+  }
 
   // já está na pasta temporária (envio retomado)?
   const jaTem = destino.getFilesByName(nome);
   if (jaTem.hasNext()) {
     const f = jaTem.next();
-    if (md5Drive_(f.getId()) === String(req.md5 || '').toLowerCase()) return json_({ ok: true, igual: true });
+    if (md5Drive_(f.getId()) === String(req.md5 || '').toLowerCase()) return { ok: true, igual: true };
     f.setTrashed(true);
   }
 
   // igual ao da versão atual: copia dentro do Drive
-  const itAtual = base.getFoldersByName(jogo);
-  if (itAtual.hasNext()) {
-    const pastaAtual = caminhoNaPasta_(itAtual.next(), partes, false);
-    if (pastaAtual) {
-      const iguais = pastaAtual.getFilesByName(nome);
-      while (iguais.hasNext()) {
-        const f = iguais.next();
-        if (req.md5 && md5Drive_(f.getId()) === String(req.md5).toLowerCase()) { f.makeCopy(nome, destino); return json_({ ok: true, igual: true }); }
-      }
+  if (!('a:' + chave in cache)) {
+    const itAtual = base.getFoldersByName(jogo);
+    cache['a:' + chave] = itAtual.hasNext() ? caminhoNaPasta_(itAtual.next(), partes, false) : null;
+  }
+  const pastaAtual = cache['a:' + chave];
+  if (pastaAtual && req.md5) {
+    const iguais = pastaAtual.getFilesByName(nome);
+    while (iguais.hasNext()) {
+      const f = iguais.next();
+      if (md5Drive_(f.getId()) === String(req.md5).toLowerCase()) { f.makeCopy(nome, destino); return { ok: true, igual: true }; }
     }
   }
 
@@ -249,8 +282,23 @@ function subirArquivo_(req) {
     muteHttpExceptions: true
   });
   const url = r.getHeaders()['Location'] || r.getHeaders()['location'];
-  if (!url) return json_({ ok: false, erro: 'Drive recusou: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200) });
-  return json_({ ok: true, url: url });
+  if (!url) return { ok: false, erro: 'Drive recusou: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200) };
+  return { ok: true, url: url };
+}
+
+/** Apaga da pasta temporária o que não está na lista (sobras de um envio anterior interrompido). */
+function limparSobras_(pasta, prefixo, manter) {
+  const arquivos = pasta.getFiles();
+  while (arquivos.hasNext()) {
+    const f = arquivos.next();
+    if (!manter[prefixo + f.getName()]) f.setTrashed(true);
+  }
+  const pastas = pasta.getFolders();
+  while (pastas.hasNext()) {
+    const p = pastas.next();
+    if (!manter[prefixo + p.getName() + '/']) p.setTrashed(true);
+    else limparSobras_(p, prefixo + p.getName() + '/', manter);
+  }
 }
 
 function concluirJogo_(req) {
@@ -262,6 +310,17 @@ function concluirJogo_(req) {
     if (!itTemp.hasNext()) return json_({ ok: false, erro: 'envio não iniciado' });
     const temp = itTemp.next();
     if ((temp.getDescription() || '') !== String(req.maquina)) return json_({ ok: false, ocupado: true, erro: 'outra máquina assumiu o envio de ' + jogo });
+
+    // só fica o que o hub mandou agora (tira sobras de um envio interrompido)
+    if (req.arquivos && req.arquivos.length) {
+      const manter = {};
+      req.arquivos.forEach(function (c) {
+        const partes = String(c).split('/');
+        for (let i = 1; i < partes.length; i++) manter[partes.slice(0, i).join('/') + '/'] = true;
+        manter[String(c)] = true;
+      });
+      limparSobras_(temp, '', manter);
+    }
 
     const atuais = base.getFoldersByName(jogo);
     while (atuais.hasNext()) {
