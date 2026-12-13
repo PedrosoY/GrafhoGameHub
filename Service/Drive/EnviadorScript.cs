@@ -18,6 +18,9 @@ namespace GrafhoGameHub.Service.Drive {
     // anterior vai para _antigos); duas máquinas não se misturam.
     // =====================================================
     public class EnviadorScript {
+        // Dados que cada máquina gera dentro da pasta do jogo: não sobem como parte do jogo.
+        private static readonly string[] PastasLocais = { "avaliacoes", "sessoes", "logs", "Saves" };
+
         private const int Pedaco = 8 * 1024 * 1024; // múltiplo de 256 KB (regra do Google)
         private static readonly HttpClient Script = RedeService.CriarCliente(TimeSpan.FromSeconds(90));
         private static readonly HttpClient Upload = RedeService.CriarCliente(TimeSpan.FromMinutes(10), seguirRedirecionamento: false);
@@ -30,8 +33,10 @@ namespace GrafhoGameHub.Service.Drive {
 
             string[] arquivos = Directory.GetFiles(pastaJogoLocal, "*", SearchOption.AllDirectories)
                 .Where(a => !a.EndsWith(".baixando", StringComparison.OrdinalIgnoreCase))
-                .Where(a => !a.Split(Path.DirectorySeparatorChar).Any(p => p.EndsWith("_DoNotShip", StringComparison.OrdinalIgnoreCase)
-                                                                          || p.StartsWith("analise ", StringComparison.OrdinalIgnoreCase)))
+                .Where(a => !Path.GetRelativePath(pastaJogoLocal, a).Split(Path.DirectorySeparatorChar).Any(p => p.EndsWith("_DoNotShip", StringComparison.OrdinalIgnoreCase)
+                                                                          || p.StartsWith("analise ", StringComparison.OrdinalIgnoreCase)
+                                                                          || PastasLocais.Contains(p, StringComparer.OrdinalIgnoreCase)))
+                .Where(a => !Path.GetFileName(a).Equals("erros.txt", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
 
             int enviados = 0;

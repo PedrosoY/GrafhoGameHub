@@ -458,6 +458,8 @@ namespace GrafhoGameHub.Service {
                 jogo.IconeGame =
                     iconeEncontrado;
 
+                jogo.VideosGame = VitrineVideos.Encontrar(pastaDoJogo);
+
 
                 // =================================================
                 // GÊNEROS

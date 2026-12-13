@@ -108,6 +108,11 @@ namespace GrafhoGameHub {
             _timerFrente.Tick += (_, _) => ManterNaFrente();
             _timerFrente.Start();
             _timerVitrine.Tick += (_, _) => TrocarVitrine();
+            VideoVitrine.MediaEnded += (_, _) => TrocarVitrine();
+            VideoVitrine.MediaFailed += (_, _) => {
+                if (_videoAtual != null) VitrineVideos.GuardarDuracao(_videoAtual, -1);   // não sorteia mais
+                TrocarVitrine();
+            };
 
             // Tudo em segundo plano: ninguém espera para jogar.
             _ = TarefasDeFundoAoAbrirAsync();
@@ -408,6 +413,7 @@ namespace GrafhoGameHub {
             Animacoes.Girar(GiroVitrine);
 
             _manutencaoCts = new CancellationTokenSource();
+            _ = VitrineVideos.MedirNovosAsync(ViewModel.Jogos, _manutencaoCts.Token);
             _ = ManutencaoOciosaAsync(_manutencaoCts.Token);
         }
 
@@ -416,6 +422,7 @@ namespace GrafhoGameHub {
 
             _manutencaoCts?.Cancel();
             _timerVitrine.Stop();
+            PararVideoVitrine();
             Animacoes.PararVitrine(ImagemVitrine, ChamadaVitrine, GiroVitrine);
 
             Animacoes.Sumir(TelaOciosa, () => {
@@ -458,16 +465,46 @@ namespace GrafhoGameHub {
             }
         }
 
+        private string? _videoAtual;
+
         private void TrocarVitrine() {
             List<Game> jogos = ViewModel.Jogos.ToList();
-            if (jogos.Count == 0) {
+            if (jogos.Count == 0 || TelaOciosa.Visibility != Visibility.Visible) {
                 return;
             }
 
-            Game jogo = jogos[Random.Shared.Next(jogos.Count)];
+            (Game jogo, string? video) = VitrineVideos.Sortear(jogos);
             NomeVitrine.Text = jogo.NomeGame;
+
+            if (video != null && File.Exists(video)) {
+                // vídeo roda inteiro: a troca vem no fim dele (MediaEnded), não pelo timer
+                _timerVitrine.Stop();
+                _videoAtual = video;
+                ImagemVitrine.Visibility = Visibility.Collapsed;
+                VeuVitrine.Opacity = 0.2;
+                VideoVitrine.Source = new Uri(video);
+                VideoVitrine.Visibility = Visibility.Visible;
+                VideoVitrine.Play();
+                TelemetriaService.Registrar("Vitrine", "Video", detalhes: jogo.NomeGame, dados: new() { ["video"] = Path.GetFileName(video) });
+                Animacoes.Vitrine(VideoVitrine, NomeVitrine);
+                VideoVitrine.BeginAnimation(UIElement.OpacityProperty, null);
+                VideoVitrine.Opacity = 0.75;
+                return;
+            }
+
+            PararVideoVitrine();
+            _timerVitrine.Start();
             ImagemVitrine.Source = new CaminhoImagemConverter().Convert(jogo.IconeGame!, typeof(ImageSource), "1280", System.Globalization.CultureInfo.InvariantCulture) as ImageSource;
             Animacoes.Vitrine(ImagemVitrine, NomeVitrine);
+        }
+
+        private void PararVideoVitrine() {
+            _videoAtual = null;
+            VideoVitrine.Stop();
+            VideoVitrine.Source = null;
+            VideoVitrine.Visibility = Visibility.Collapsed;
+            ImagemVitrine.Visibility = Visibility.Visible;
+            VeuVitrine.Opacity = 0.45;
         }
 
         // =====================================================

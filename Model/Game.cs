@@ -37,6 +37,9 @@ namespace GrafhoGameHub.Model {
 
         public bool TemTesteAB => CapasVariantes.Count >= 2;
 
+        // Gameplays para o modo de espera (pasta "videos" do jogo).
+        public List<string> VideosGame { get; set; } = new List<string>();
+
         public string HtmlGame { get; set; } = string.Empty;
 
         public string ConteudoHtmlGame { get; set; } = string.Empty;

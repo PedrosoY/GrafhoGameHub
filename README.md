@@ -79,6 +79,16 @@ As máquinas não têm login Google, então um script pequeno grava na pasta com
 
 Cada máquina manda lotes com nome único (nome da máquina + GUID); lote repetido é ignorado e avaliação repetida é descartada pelo `Id`. Sem internet, tudo fica em `%LocalAppData%\GrafhoGameHub\dados` e vai depois (ao abrir, no modo ocioso ou no botão **Enviar avaliações e logs agora**).
 
+## Vídeos de gameplay no modo de espera
+
+Coloque os vídeos numa pasta `videos` dentro da pasta do jogo (`.mp4`, `.wmv`, `.mov`, `.m4v`, `.avi`).
+Eles sobem para o Drive junto com o jogo e aparecem na vitrine, sem som, misturados com as capas.
+
+- O vídeo roda inteiro antes de trocar.
+- Vídeo de até 2 min tem a mesma chance que uma capa; mais longo que isso, a chance cai na mesma proporção
+  (um de 20 min tem 10x menos chance; um de 5 h, 150x menos).
+- Vídeo que não abre é deixado de lado.
+
 ## Configurações (senha)
 
 - **Travas da feira**: Windows, Alt+Tab e Ctrl+Esc ficam sempre bloqueados. O **Modo admin** já vem ligado (abriu, está pronto para a feira): tira o Gerenciador de Tarefas do Ctrl+Alt+Del, mantém em tela cheia na frente, reabre se fechar e abre com o Windows — cada um com sua caixinha. Tudo é desfeito ao sair com a senha. Rodando pelo Visual Studio (com depurador) o guardião e o bloqueio do Gerenciador não ligam.
