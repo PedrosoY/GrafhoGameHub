@@ -146,6 +146,9 @@ namespace GrafhoGameHub.ViewModel {
             get => _generoSelecionado;
             set {
                 _generoSelecionado = value;
+                foreach (FiltroGenero f in GenerosDisponiveis) {
+                    f.Selecionado = f.NomeGenero.Equals(value, StringComparison.OrdinalIgnoreCase);
+                }
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(TodosSelecionado));
                 AplicarFiltros();
@@ -199,10 +202,14 @@ namespace GrafhoGameHub.ViewModel {
             }
 
             List<Game> lista = filtrados.ToList();
+            Game? anterior = JogoSelecionado;
             JogosFiltrados.Clear();
             foreach (Game jogo in lista) {
                 JogosFiltrados.Add(jogo);
             }
+
+            // Mantém o jogo se ele continua na lista; senão mostra o primeiro do filtro.
+            JogoSelecionado = anterior != null && lista.Contains(anterior) ? anterior : lista.FirstOrDefault();
         }
 
         private void AtualizarGenerosDisponiveis() {
@@ -213,8 +220,16 @@ namespace GrafhoGameHub.ViewModel {
                          .OrderBy(g => g.Key)) {
                 GenerosDisponiveis.Add(new FiltroGenero {
                     NomeGenero = grupo.Key,
-                    QuantidadeJogos = Jogos.Count(j => j.GenerosGame.Contains(grupo.Key, StringComparer.OrdinalIgnoreCase))
+                    QuantidadeJogos = Jogos.Count(j => j.GenerosGame.Contains(grupo.Key, StringComparer.OrdinalIgnoreCase)),
+                    Selecionado = grupo.Key.Equals(_generoSelecionado, StringComparison.OrdinalIgnoreCase)
                 });
+            }
+
+            // o gênero escolhido sumiu (jogo removido): volta para Todos
+            if (_generoSelecionado != null && !GenerosDisponiveis.Any(f => f.Selecionado)) {
+                _generoSelecionado = null;
+                OnPropertyChanged(nameof(GeneroSelecionado));
+                OnPropertyChanged(nameof(TodosSelecionado));
             }
         }
 

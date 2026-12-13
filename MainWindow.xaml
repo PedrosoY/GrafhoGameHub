@@ -247,6 +247,7 @@
                             <DataTemplate>
                                 <RadioButton Style="{StaticResource ChipFiltro}"
                                              GroupName="Generos"
+                                             IsChecked="{Binding Selecionado, Mode=OneWay}"
                                              Command="{Binding DataContext.SelecionarGeneroCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                              CommandParameter="{Binding}">
                                     <TextBlock>
