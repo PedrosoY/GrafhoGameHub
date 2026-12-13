@@ -11,7 +11,6 @@ using GrafhoGameHub.Model;
 using GrafhoGameHub.Service;
 using GrafhoGameHub.Service.Dados;
 using GrafhoGameHub.View;
-using GrafhoGameHub.View.Page;
 using GrafhoGameHub.ViewModel;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.Wpf;
@@ -401,6 +400,7 @@ namespace GrafhoGameHub {
         private void EntrarModoOcioso() {
             TelemetriaService.Registrar("Sistema", "Entrou em modo ocioso");
 
+            FecharTelaAvaliacao();   // ninguém mexendo: avaliação aberta conta como pulada
             ViewModel.SortearCapas();
             AbrirTelaPrincipal();
 
@@ -619,11 +619,28 @@ namespace GrafhoGameHub {
             }
         }
 
+        private AvaliacaoWindow? _janelaAvaliacao;
+
         private void AbrirTelaAvaliacao() {
-            MostrarWebView(false);
-            FramePrincipal.Visibility = Visibility.Visible;
-            FramePrincipal.Navigate(new AvaliacaoPage(ViewModel));
+            if (_janelaAvaliacao != null) {
+                return;
+            }
+
+            // depois do fluxo de quem chamou (fim do jogo), para não travar no ShowDialog
+            Dispatcher.BeginInvoke(() => {
+                if (_janelaAvaliacao != null || TelaOciosa.Visibility == Visibility.Visible) {
+                    return;
+                }
+
+                _janelaAvaliacao = new AvaliacaoWindow(ViewModel) { Owner = this };
+                _janelaAvaliacao.ShowDialog();
+                _janelaAvaliacao = null;
+                AbrirTelaPrincipal();
+                DarFocoAoHub();
+            });
         }
+
+        private void FecharTelaAvaliacao() => _janelaAvaliacao?.Close();
 
         private void ViewModel_PropertyChanged(object? sender, PropertyChangedEventArgs e) {
             if (e.PropertyName == nameof(MainViewModel.Sincronizando)) {
@@ -639,10 +656,6 @@ namespace GrafhoGameHub {
 
             if (e.PropertyName != nameof(MainViewModel.JogoSelecionado)) {
                 return;
-            }
-
-            if (FramePrincipal.Visibility == Visibility.Visible && !ViewModel.AvaliacaoSugerida) {
-                AbrirTelaPrincipal();
             }
 
             Animacoes.TrocarCabecalho(Cabecalho);

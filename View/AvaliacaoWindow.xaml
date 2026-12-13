@@ -1,9 +1,12 @@
-<Page x:Class="GrafhoGameHub.View.Page.AvaliacaoPage"
-      xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-      xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-      xmlns:controls="clr-namespace:GrafhoGameHub.View.Controls"
-      Background="{StaticResource Superficie}"
-      FontFamily="{StaticResource FonteTexto}">
+<Window x:Class="GrafhoGameHub.View.AvaliacaoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:GrafhoGameHub.View.Controls"
+        Title="Avaliar - GRAFHO Game Hub"
+        Style="{StaticResource JanelaDialogo}"
+        Background="{StaticResource Superficie}"
+        WindowStartupLocation="CenterOwner"
+        Width="860" Height="640">
     <Grid Margin="40,32,40,28">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -11,6 +14,8 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
+        <Button Content="✕" Style="{StaticResource BotaoTexto}" FontSize="22" HorizontalAlignment="Right" VerticalAlignment="Top"
+                Margin="0,-14,-20,0" Click="Fechar_Click" ToolTip="Fechar" Panel.ZIndex="1" />
         <StackPanel>
             <TextBlock>
                 <TextBlock.Style>
@@ -78,16 +83,18 @@
         <StackPanel Grid.Row="2" Orientation="Horizontal">
             <Button Style="{StaticResource BotaoPrincipal}"
                     Command="{Binding SalvarAvaliacaoCommand}"
+                    Click="Enviar_Click"
                     Height="52"
                     FontSize="20"
                     Margin="0,0,14,0"
                     Content="ENVIAR AVALIAÇÃO" />
-            <Button Command="{Binding VoltarCommand}"
+            <Button Click="Fechar_Click"
+                    IsCancel="True"
                     FontSize="16"
                     VerticalAlignment="Center">
                 <Button.Style>
                     <Style TargetType="Button" BasedOn="{StaticResource BotaoTexto}">
-                        <Setter Property="Content" Value="Voltar" />
+                        <Setter Property="Content" Value="Fechar" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding AvaliacaoSugerida}" Value="True">
                                 <Setter Property="Content" Value="Pular" />
@@ -98,4 +105,4 @@
             </Button>
         </StackPanel>
     </Grid>
-</Page>
+</Window>

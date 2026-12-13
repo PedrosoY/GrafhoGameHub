@@ -607,6 +607,9 @@ namespace GrafhoGameHub.ViewModel {
             SolicitarMensagem?.Invoke("Valeu! Sua avaliação foi registrada.");
         }
 
+        // A janela de avaliação foi fechada sem enviar.
+        public void FecharAvaliacao() => VoltarTelaPrincipal();
+
         private void VoltarTelaPrincipal() {
             if (AvaliacaoSugerida && JogoSelecionado != null) {
                 TelemetriaService.Registrar("Avaliacao", "Avaliacao sugerida pulada", JogoSelecionado.NomeGame);
