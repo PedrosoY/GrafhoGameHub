@@ -18,8 +18,8 @@
 //   TOKEN         = o mesmo do ScriptToken no segredos.json
 // Assim dá para colar este arquivo inteiro de novo sem perder nada.
 const CONFIG_ = PropertiesService.getScriptProperties();
-const PASTA_RAIZ_ID = CONFIG_.getProperty('PASTA_RAIZ_ID') || '1RdVLmKADAyVAekBMWXBipJM_wdWx154G';
-const TOKEN = CONFIG_.getProperty('TOKEN') || 'GRAAAAAAAAAAAAAAAAAAAAAAAFOOOOOOOOOOOOOOOOOOBANANA';
+const PASTA_RAIZ_ID = CONFIG_.getProperty('PASTA_RAIZ_ID') || 'COLE_AQUI_O_ID_DA_PASTA_DO_DRIVE';
+const TOKEN = CONFIG_.getProperty('TOKEN') || 'TROQUE_POR_UM_TEXTO_SECRETO';
 // ============================
 
 const PASTAS_PERMITIDAS = ['avaliacoes', 'logs'];
