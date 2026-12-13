@@ -328,6 +328,16 @@ function md5Drive_(id) {
   try { return JSON.parse(r.getContentText()).md5Checksum || ''; } catch (e) { return ''; }
 }
 
+/**
+ * Rode UMA vez pelo editor (escolha "autorizar" e clique em Executar)
+ * para o Google pedir as permissões de envio e listagem dos jogos.
+ */
+function autorizar() {
+  UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } });
+  DriveApp.getFolderById(PASTA_RAIZ_ID).getName();
+  Logger.log('Tudo autorizado.');
+}
+
 // ---------- auxiliares ----------
 
 function lerLinhas_(nomePasta, aoLer) {
