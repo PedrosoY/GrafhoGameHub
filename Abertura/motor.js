@@ -120,7 +120,7 @@ function onda(x, y, delay, escala = 28, cor = '#9feaff', dur = 900) {
   c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', 10);
   c.setAttribute('fill', 'none'); c.setAttribute('stroke', cor); c.setAttribute('stroke-width', 3);
   c.setAttribute('vector-effect', 'non-scaling-stroke');
-  svg.appendChild(c);
+  ($('#tudo') || svg).appendChild(c); // dentro da câmera: acompanha o zoom
   anim(c, [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(.3)', opacity: 1, offset: .05 }, { transform: `scale(${escala})`, opacity: 0 }], { delay, duration: dur, easing: 'cubic-bezier(.1,.7,.3,1)' });
 }
 function brilharNo(n, delay) {
@@ -150,9 +150,10 @@ function ajustar() {
 }
 addEventListener('resize', ajustar); ajustar();
 
+// ponto da cena (coordenadas da logo) → tela, já com o zoom/giro da câmera (#tudo)
 function tela(x, y) {
   const p = svg.createSVGPoint(); p.x = x; p.y = y;
-  const r = p.matrixTransform(svg.getScreenCTM());
+  const r = p.matrixTransform(($('#tudo') || svg).getScreenCTM());
   return [r.x, r.y];
 }
 function faiscas(x, y, n = 40, vel = 8, cor = '170,240,255') {
