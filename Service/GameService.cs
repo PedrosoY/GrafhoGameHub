@@ -880,8 +880,8 @@ namespace GrafhoGameHub.Service {
                 * { box-sizing: border-box; }
                 html, body { height: 100%; margin: 0; }
                 body {
-                    background: #18191C;
-                    color: #F1ECE2;
+                    background: #0D151B;
+                    color: #E4F6FC;
                     font-family: Bahnschrift, "Segoe UI", sans-serif;
                     display: grid;
                     place-items: center;
@@ -899,24 +899,24 @@ namespace GrafhoGameHub.Service {
                     width: 260px; height: 260px;
                     object-fit: cover;
                     border-radius: 4px;
-                    box-shadow: 10px 10px 0 #FF5A2B;
+                    box-shadow: 10px 10px 0 #16C6F2;
                 }
                 .capa.vazia {
                     display: grid; place-items: center;
-                    background: #212227;
+                    background: #13212A;
                     font: 600 120px/1 "Bahnschrift SemiBold Condensed", Bahnschrift, sans-serif;
-                    color: #5E5B55;
+                    color: #486371;
                 }
                 .rotulo {
                     font-size: 13px; letter-spacing: .18em; text-transform: uppercase;
-                    color: #9C978C;
+                    color: #86A6B3;
                 }
                 h1 {
                     margin: 10px 0 14px;
                     font: 600 clamp(48px, 7vw, 92px)/0.95 "Bahnschrift SemiBold Condensed", Bahnschrift, sans-serif;
                 }
-                .traco { width: 64px; height: 5px; background: #FF5A2B; margin: 22px 0; }
-                p { color: #9C978C; font-size: 17px; line-height: 1.6; max-width: 460px; margin: 0; }
+                .traco { width: 64px; height: 5px; background: #16C6F2; margin: 22px 0; }
+                p { color: #86A6B3; font-size: 17px; line-height: 1.6; max-width: 460px; margin: 0; }
                 @keyframes entra {
                     from { opacity: 0; transform: translateY(18px) scale(.98); }
                     to   { opacity: 1; transform: none; }

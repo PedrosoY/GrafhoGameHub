@@ -372,7 +372,7 @@ function escreverAba_(planilha, nome, linhas) {
   const aba = planilha.getSheetByName(nome) || planilha.insertSheet(nome);
   aba.clear();
   aba.getRange(1, 1, linhas.length, linhas[0].length).setValues(linhas);
-  aba.getRange(1, 1, 1, linhas[0].length).setFontWeight('bold').setBackground('#FF5A2B').setFontColor('#111214');
+  aba.getRange(1, 1, 1, linhas[0].length).setFontWeight('bold').setBackground('#16C6F2').setFontColor('#070B0F');
   aba.setFrozenRows(1);
   const padrao = planilha.getSheetByName('Página1') || planilha.getSheetByName('Sheet1');
   if (padrao && planilha.getSheets().length > 1) planilha.deleteSheet(padrao);

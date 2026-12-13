@@ -3,17 +3,17 @@
 
     <!-- ================================================== -->
     <!-- CORES                                              -->
-    <!-- Tinta escura + osso + laranja sinal. Sem gradiente. -->
+    <!-- Azul-noite + ciano da logo da GraFHO. Sem gradiente. -->
     <!-- ================================================== -->
-    <Color x:Key="CorFundo">#111214</Color>
-    <Color x:Key="CorSuperficie">#18191C</Color>
-    <Color x:Key="CorSuperficieAlta">#212227</Color>
-    <Color x:Key="CorLinha">#2C2E33</Color>
-    <Color x:Key="CorTexto">#F1ECE2</Color>
-    <Color x:Key="CorTextoSuave">#9C978C</Color>
-    <Color x:Key="CorTextoFraco">#5E5B55</Color>
-    <Color x:Key="CorDestaque">#FF5A2B</Color>
-    <Color x:Key="CorDestaqueSombra">#8A2A10</Color>
+    <Color x:Key="CorFundo">#070B0F</Color>
+    <Color x:Key="CorSuperficie">#0D151B</Color>
+    <Color x:Key="CorSuperficieAlta">#13212A</Color>
+    <Color x:Key="CorLinha">#1C313C</Color>
+    <Color x:Key="CorTexto">#E4F6FC</Color>
+    <Color x:Key="CorTextoSuave">#86A6B3</Color>
+    <Color x:Key="CorTextoFraco">#486371</Color>
+    <Color x:Key="CorDestaque">#16C6F2</Color>
+    <Color x:Key="CorDestaqueSombra">#0B5D7D</Color>
     <Color x:Key="CorOk">#9BD36A</Color>
 
     <SolidColorBrush x:Key="Fundo" Color="{StaticResource CorFundo}" />
@@ -29,8 +29,36 @@
 
     <!-- Bahnschrift vem em todo Windows 10/11 -->
     <FontFamily x:Key="FonteTitulo">Bahnschrift SemiBold Condensed, Bahnschrift, Segoe UI</FontFamily>
+    <!-- a fonte do nome GRAFHO na logo -->
+    <FontFamily x:Key="FonteMarca">Century Gothic, Segoe UI Light, Segoe UI</FontFamily>
     <FontFamily x:Key="FonteTexto">Bahnschrift, Segoe UI</FontFamily>
 
+
+    <!-- ================================================== -->
+    <!-- LOGO GRAFHO (escudo + espada, mesmos pontos da abertura; traço mais grosso para ler pequeno) -->
+    <!-- ================================================== -->
+    <DrawingImage x:Key="IconeGrafho"><DrawingImage.Drawing><DrawingGroup>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#0d6788" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="92,41" EndPoint="32,205"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#0d6788" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="92,41" EndPoint="168,89"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#0d6788" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="92,41" EndPoint="203,172"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#0d6788" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="32,205" EndPoint="203,172"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#0d6788" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="168,89" EndPoint="203,172"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Thickness="9" StartLineCap="Round" EndLineCap="Round"><Pen.Brush><LinearGradientBrush MappingMode="Absolute" StartPoint="-4,238" EndPoint="262,8"><GradientStop Offset="0" Color="#0a5878"/><GradientStop Offset=".55" Color="#0e6f93"/><GradientStop Offset="1" Color="#22c4ec"/></LinearGradientBrush></Pen.Brush></Pen></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="-4,238" EndPoint="262,8"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#1a9fcd" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="162,32" EndPoint="212,51"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#1a9fcd" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="162,32" EndPoint="193,68"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#1a9fcd" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="212,51" EndPoint="224,103"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="{x:Null}"><GeometryDrawing.Pen><Pen Brush="#1a9fcd" Thickness="9" StartLineCap="Round" EndLineCap="Round"/></GeometryDrawing.Pen><GeometryDrawing.Geometry><LineGeometry StartPoint="193,68" EndPoint="224,103"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#1aa9d8"><GeometryDrawing.Geometry><EllipseGeometry Center="92,41" RadiusX="12" RadiusY="12"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#1597c6"><GeometryDrawing.Geometry><EllipseGeometry Center="168,89" RadiusX="12" RadiusY="12"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#0b5d7d"><GeometryDrawing.Geometry><EllipseGeometry Center="203,172" RadiusX="12.75" RadiusY="12.75"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#0b5d7d"><GeometryDrawing.Geometry><EllipseGeometry Center="32,205" RadiusX="12.75" RadiusY="12.75"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#0a5878"><GeometryDrawing.Geometry><EllipseGeometry Center="-4,238" RadiusX="9.75" RadiusY="9.75"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#20bfe9"><GeometryDrawing.Geometry><EllipseGeometry Center="193,68" RadiusX="11.25" RadiusY="11.25"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#1290bd"><GeometryDrawing.Geometry><EllipseGeometry Center="212,51" RadiusX="12.75" RadiusY="12.75"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#22c4ec"><GeometryDrawing.Geometry><EllipseGeometry Center="262,8" RadiusX="12" RadiusY="12"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#22c4ec"><GeometryDrawing.Geometry><EllipseGeometry Center="162,32" RadiusX="12" RadiusY="12"/></GeometryDrawing.Geometry></GeometryDrawing>
+        <GeometryDrawing Brush="#22c4ec"><GeometryDrawing.Geometry><EllipseGeometry Center="224,103" RadiusX="12" RadiusY="12"/></GeometryDrawing.Geometry></GeometryDrawing>
+    </DrawingGroup></DrawingImage.Drawing></DrawingImage>
     <!-- ================================================== -->
     <!-- ÍCONES (traço simples, sem emoji)                   -->
     <!-- ================================================== -->

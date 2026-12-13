@@ -127,7 +127,7 @@ namespace GrafhoGameHub.View {
         }
 
         // ABERTURA: letras caem uma a uma, o quadrado "bate"
-        // (a tela treme), a faixa laranja varre e a frase aparece.
+        // (a tela treme), a faixa ciano varre e a frase aparece.
         public static Task Abertura(FrameworkElement tela, System.Windows.Controls.Panel letras, UIElement ponto, UIElement faixa, UIElement frase) {
             TaskCompletionSource fim = new TaskCompletionSource();
             IEasingFunction quique = new BounceEase { Bounces = 2, Bounciness = 3, EasingMode = EasingMode.EaseOut };

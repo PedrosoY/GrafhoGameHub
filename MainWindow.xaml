@@ -46,7 +46,7 @@
                     <ControlTemplate TargetType="ListBoxItem">
                         <Grid x:Name="Raiz" Background="Transparent">
                             <Border x:Name="Fundo" Background="Transparent" CornerRadius="3" />
-                            <!-- Barra laranja da seleção -->
+                            <!-- Barra ciano da seleção -->
                             <Border x:Name="Barra"
                                     Width="5"
                                     HorizontalAlignment="Left"
@@ -188,17 +188,19 @@
                 <!-- MARCA -->
                 <Grid>
                     <StackPanel Orientation="Horizontal">
+                        <Image Source="{StaticResource IconeGrafho}" Height="54" Margin="0,0,12,0" VerticalAlignment="Center" />
                         <TextBlock Text="GRAFHO"
-                                   FontFamily="{StaticResource FonteTitulo}"
-                                   FontSize="46"
-                                   Foreground="{StaticResource Texto}" />
-                        <Border Background="{StaticResource Destaque}" Width="10" Height="10" Margin="6,0,0,12" VerticalAlignment="Bottom" />
+                                   FontFamily="{StaticResource FonteMarca}"
+                                   FontWeight="Light"
+                                   FontSize="44"
+                                   VerticalAlignment="Center"
+                                   Foreground="{StaticResource Destaque}" />
                     </StackPanel>
                     <TextBlock Text="{Binding Versao}" Style="{StaticResource Rotulo}"
                                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,0,12" />
                 </Grid>
                 <TextBlock Grid.Row="0" Text="jogos feitos aqui, por gente daqui"
-                           Style="{StaticResource Rotulo}" Margin="2,52,0,0" />
+                           Style="{StaticResource Rotulo}" Margin="2,64,0,0" />
 
                 <!-- BUSCA -->
                 <Grid Grid.Row="1" Margin="0,26,0,14">
@@ -398,7 +400,7 @@
             <!-- PÁGINA DO JOGO / AVALIAÇÃO -->
             <Border Grid.Row="1" BorderBrush="{StaticResource Linha}" BorderThickness="1" Background="{StaticResource Superficie}">
                 <Grid>
-                    <Wpf:WebView2 x:Name="GameWebView" DefaultBackgroundColor="#18191C" />
+                    <Wpf:WebView2 x:Name="GameWebView" DefaultBackgroundColor="#0D151B" />
                     <!-- Sem o navegador WebView2 na máquina: mostra só a capa -->
                     <Grid x:Name="SemNavegador" Visibility="Collapsed">
                         <Image Source="{Binding JogoSelecionado.IconeGame, Converter={StaticResource CaminhoImagemConverter}}"
@@ -503,8 +505,10 @@
                 </Path>
                 <TextBlock x:Name="StatusVitrine" Foreground="{StaticResource TextoSuave}" FontSize="14" />
             </StackPanel>
-            <TextBlock Text="GRAFHO" FontFamily="{StaticResource FonteTitulo}" FontSize="34" Foreground="{StaticResource TextoFraco}"
-                       HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,60,34" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,60,34" Opacity=".55">
+                <Image Source="{StaticResource IconeGrafho}" Height="38" Margin="0,0,8,0" VerticalAlignment="Center" />
+                <TextBlock Text="GRAFHO" FontFamily="{StaticResource FonteMarca}" FontWeight="Light" FontSize="32" Foreground="{StaticResource Destaque}" VerticalAlignment="Center" />
+            </StackPanel>
         </Grid>
 
         <!-- ================================================== -->
@@ -553,7 +557,7 @@
         <!-- ================================================== -->
         <Grid x:Name="Abertura" Grid.ColumnSpan="2" Background="{StaticResource Fundo}" Panel.ZIndex="10">
             <Grid.RenderTransform><TranslateTransform /></Grid.RenderTransform>
-            <!-- Faixa laranja que varre a tela -->
+            <!-- Faixa ciano que varre a tela -->
             <Border x:Name="FaixaAbertura" Background="{StaticResource Destaque}" Height="10" VerticalAlignment="Center" Margin="0,190,0,0"
                     HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
                 <Border.RenderTransform><ScaleTransform ScaleX="0" /></Border.RenderTransform>
