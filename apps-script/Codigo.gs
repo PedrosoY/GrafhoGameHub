@@ -12,8 +12,8 @@
  */
 
 // ====== CONFIGURE AQUI ======
-const PASTA_RAIZ_ID = 'COLE_AQUI_O_ID_DA_PASTA_DO_DRIVE';
-const TOKEN = 'TROQUE_POR_UM_TEXTO_SECRETO'; // o mesmo do ScriptToken no segredos.json
+const PASTA_RAIZ_ID = '1RdVLmKADAyVAekBMWXBipJM_wdWx154G';
+const TOKEN = 'GRAAAAAAAAAAAAAAAAAAAAAAAFOOOOOOOOOOOOOOOOOOBANANA'; // o mesmo do ScriptToken no segredos.json
 // ============================
 
 const PASTAS_PERMITIDAS = ['avaliacoes', 'logs'];
@@ -339,12 +339,14 @@ function concluirJogo_(req) {
 /**
  * Lista uma pasta e tudo o que está dentro (com data e md5), numa chamada só.
  * As máquinas usam isso para saber exatamente o que mudou num jogo.
- * Só pastas dentro da pasta do hub; pula .enviando, _antigos, avaliacoes e logs.
+ * Só pastas dentro da pasta do hub; pula .enviando, _antigos, avaliacoes e logs (só no topo: _internal dentro do jogo vai).
  */
 function listar_(pastaId) {
   pastaId = String(pastaId || PASTA_RAIZ_ID);
   if (!dentroDaRaiz_(pastaId)) return json_({ ok: false, erro: 'pasta fora do hub' });
   const token = ScriptApp.getOAuthToken(), itens = [], fila = [pastaId];
+  // .enviando/_antigos só são pulados no topo (raiz e Jogos); dentro de um jogo tudo conta (ex.: _internal)
+  const topo = {}; topo[PASTA_RAIZ_ID] = true; topo[pastaDosJogos_().getId()] = true;
   while (fila.length) {
     const pai = fila.shift();
     let pagina = '';
@@ -355,7 +357,7 @@ function listar_(pastaId) {
       const r = JSON.parse(UrlFetchApp.fetch(url, { headers: { Authorization: 'Bearer ' + token } }).getContentText());
       (r.files || []).forEach(function (f) {
         const pasta = f.mimeType === 'application/vnd.google-apps.folder';
-        const pular = /^[._]/.test(f.name) || (pasta && pai === PASTA_RAIZ_ID && /^(avaliacoes|logs)$/i.test(f.name));
+        const pular = (topo[pai] && /^[._]/.test(f.name)) || (pasta && pai === PASTA_RAIZ_ID && /^(avaliacoes|logs)$/i.test(f.name));
         if (pular) return;
         itens.push({ id: f.id, nome: f.name, pasta: pasta, pai: pai, modificado: f.modifiedTime || null, md5: f.md5Checksum || null, tamanho: f.size ? Number(f.size) : null });
         if (pasta) fila.push(f.id);
