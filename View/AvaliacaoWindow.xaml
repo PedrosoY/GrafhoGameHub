@@ -6,7 +6,7 @@
         Style="{StaticResource JanelaDialogo}"
         Background="{StaticResource Superficie}"
         WindowStartupLocation="CenterOwner"
-        Width="860" Height="640">
+        Width="900" Height="700">
     <Grid Margin="40,32,40,28">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
@@ -64,28 +64,59 @@
                                            Foreground="{StaticResource Texto}"
                                            VerticalAlignment="Center" />
                                 <controls:RatingStarsControl Grid.Column="1"
-                                                             Margin="0,12"
+                                                             Margin="0,8"
                                                              Nota="{Binding Nota, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                                 <TextBlock Grid.Column="2" VerticalAlignment="Center">
                                     <Run Text="{Binding Nota, Mode=OneWay}" FontFamily="{StaticResource FonteTitulo}" FontSize="30" Foreground="{StaticResource Texto}" />
-                                    <Run Text="/10" Foreground="{StaticResource TextoFraco}" FontSize="14" />
+                                    <Run Text="/10" Foreground="{StaticResource TextoSuave}" FontSize="14" />
                                 </TextBlock>
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <TextBlock Text="comentário (opcional)" Style="{StaticResource Rotulo}" Margin="0,26,0,8" />
-                <TextBox Style="{StaticResource CampoTexto}"
-                         Text="{Binding ComentarioAvaliacao, UpdateSourceTrigger=PropertyChanged}"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         Height="Auto"
-                         MinHeight="110"
-                         MaxHeight="220"
-                         Padding="12,10"
-                         VerticalContentAlignment="Top"
-                         VerticalScrollBarVisibility="Auto" />
+                <!-- Comentário em destaque: é o que mais ajuda o dev -->
+                <Border Margin="0,22,0,0" Background="#0B2430" BorderBrush="{StaticResource Destaque}" BorderThickness="3,0,0,0" CornerRadius="3" Padding="18,14,18,16">
+                    <StackPanel>
+                        <TextBlock FontFamily="{StaticResource FonteTitulo}" FontSize="26" Foreground="{StaticResource Destaque}">
+                            <Run Text="✎  Fala pra gente: o que você achou?" />
+                        </TextBlock>
+                        <TextBlock Margin="0,2,0,10" FontSize="14" Foreground="{StaticResource Texto}" TextWrapping="Wrap"
+                                   Text="O dev lê cada comentário. Do que gostou? O que ficou difícil? O que você mudaria?" />
+                        <Grid>
+                            <TextBox x:Name="CampoComentario"
+                                     Style="{StaticResource CampoTexto}"
+                                     Background="{StaticResource Fundo}"
+                                     BorderBrush="{StaticResource TextoFraco}"
+                                     Text="{Binding ComentarioAvaliacao, UpdateSourceTrigger=PropertyChanged}"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     FontSize="17"
+                                     Height="Auto"
+                                     MinHeight="96"
+                                     MaxHeight="200"
+                                     Padding="12,10"
+                                     VerticalContentAlignment="Top"
+                                     VerticalScrollBarVisibility="Auto" />
+                            <TextBlock IsHitTestVisible="False" Margin="16,12,16,0" FontSize="17" Foreground="{StaticResource TextoFraco}"
+                                       TextWrapping="Wrap" Text="Escreva aqui... (ex.: a fase 2 ficou difícil, mas a música é ótima!)">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ComentarioAvaliacao}" Value="">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding ComentarioAvaliacao}" Value="{x:Null}">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                    </StackPanel>
+                </Border>
             </StackPanel>
         </ScrollViewer>
 

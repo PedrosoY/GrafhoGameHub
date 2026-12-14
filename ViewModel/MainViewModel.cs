@@ -838,6 +838,37 @@ namespace GrafhoGameHub.ViewModel {
                 .Any(e.Contains);
         }
 
+        // O que ainda não foi para o Drive (perguntado ao fechar o hub).
+        public List<string> PendenciasAoSair() {
+            List<string> lista = new();
+            bool nuvem = new NuvemDadosService().Configurado;
+
+            if (nuvem) {
+                int avaliacoes = AvaliacoesPendentes;
+                int eventos = Configuracao.EnviarDados ? EventosPendentes : 0;
+                if (avaliacoes > 0) lista.Add(avaliacoes == 1 ? "1 avaliação" : $"{avaliacoes} avaliações");
+                if (eventos > 0) lista.Add(eventos == 1 ? "1 registro de uso" : $"{eventos} registros de uso");
+            }
+
+            if (EnviadorScript.Configurado) {
+                foreach (string jogo in AdicionarJogoService.Pendentes()) {
+                    lista.Add($"o jogo {jogo} (adicionado nesta máquina)");
+                }
+            }
+
+            return lista;
+        }
+
+        public async Task EnviarPendenciasAsync(IProgress<string> progresso) {
+            if (EnviadorScript.Configurado && AdicionarJogoService.Pendentes().Count > 0) {
+                await EnviarJogosPendentesAsync(new Progress<StatusSincronizacao>(s => progresso.Report(s.Texto)));
+            }
+
+            progresso.Report("Enviando avaliações e registros...");
+            string r = await EnviarDadosAsync(progresso);
+            progresso.Report(r);
+        }
+
         public int AvaliacoesPendentes => FilaEnvio.ContarPendentes("avaliacoes");
         public int EventosPendentes => FilaEnvio.ContarPendentes("eventos");
 

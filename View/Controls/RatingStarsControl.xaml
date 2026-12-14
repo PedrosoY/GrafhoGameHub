@@ -27,32 +27,32 @@
     </UserControl.Resources>
     <StackPanel x:Name="PainelEstrelas" Orientation="Horizontal">
             <Button Style="{StaticResource BotaoEstrela}" Tag="1" Click="Estrela_Click">
-                <Grid Width="34" Height="34">
-                    <Path Data="{StaticResource IconeEstrela}" Stroke="{StaticResource TextoFraco}" StrokeThickness="1.2" Stretch="Uniform" />
+                <Grid Width="38" Height="38">
+                    <Path Data="{StaticResource IconeEstrela}" Fill="#13262F" Stroke="{StaticResource TextoSuave}" StrokeThickness="1.4" Stretch="Uniform" />
                     <Path x:Name="Cheia1" Data="{StaticResource IconeEstrela}" Fill="{StaticResource Destaque}" Stretch="Uniform" />
                 </Grid>
             </Button>
             <Button Style="{StaticResource BotaoEstrela}" Tag="2" Click="Estrela_Click">
-                <Grid Width="34" Height="34">
-                    <Path Data="{StaticResource IconeEstrela}" Stroke="{StaticResource TextoFraco}" StrokeThickness="1.2" Stretch="Uniform" />
+                <Grid Width="38" Height="38">
+                    <Path Data="{StaticResource IconeEstrela}" Fill="#13262F" Stroke="{StaticResource TextoSuave}" StrokeThickness="1.4" Stretch="Uniform" />
                     <Path x:Name="Cheia2" Data="{StaticResource IconeEstrela}" Fill="{StaticResource Destaque}" Stretch="Uniform" />
                 </Grid>
             </Button>
             <Button Style="{StaticResource BotaoEstrela}" Tag="3" Click="Estrela_Click">
-                <Grid Width="34" Height="34">
-                    <Path Data="{StaticResource IconeEstrela}" Stroke="{StaticResource TextoFraco}" StrokeThickness="1.2" Stretch="Uniform" />
+                <Grid Width="38" Height="38">
+                    <Path Data="{StaticResource IconeEstrela}" Fill="#13262F" Stroke="{StaticResource TextoSuave}" StrokeThickness="1.4" Stretch="Uniform" />
                     <Path x:Name="Cheia3" Data="{StaticResource IconeEstrela}" Fill="{StaticResource Destaque}" Stretch="Uniform" />
                 </Grid>
             </Button>
             <Button Style="{StaticResource BotaoEstrela}" Tag="4" Click="Estrela_Click">
-                <Grid Width="34" Height="34">
-                    <Path Data="{StaticResource IconeEstrela}" Stroke="{StaticResource TextoFraco}" StrokeThickness="1.2" Stretch="Uniform" />
+                <Grid Width="38" Height="38">
+                    <Path Data="{StaticResource IconeEstrela}" Fill="#13262F" Stroke="{StaticResource TextoSuave}" StrokeThickness="1.4" Stretch="Uniform" />
                     <Path x:Name="Cheia4" Data="{StaticResource IconeEstrela}" Fill="{StaticResource Destaque}" Stretch="Uniform" />
                 </Grid>
             </Button>
             <Button Style="{StaticResource BotaoEstrela}" Tag="5" Click="Estrela_Click">
-                <Grid Width="34" Height="34">
-                    <Path Data="{StaticResource IconeEstrela}" Stroke="{StaticResource TextoFraco}" StrokeThickness="1.2" Stretch="Uniform" />
+                <Grid Width="38" Height="38">
+                    <Path Data="{StaticResource IconeEstrela}" Fill="#13262F" Stroke="{StaticResource TextoSuave}" StrokeThickness="1.4" Stretch="Uniform" />
                     <Path x:Name="Cheia5" Data="{StaticResource IconeEstrela}" Fill="{StaticResource Destaque}" Stretch="Uniform" />
                 </Grid>
             </Button>

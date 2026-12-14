@@ -821,18 +821,36 @@ namespace GrafhoGameHub {
             SenhaSaidaWindow janelaSenha = new SenhaSaidaWindow { Owner = this };
 
             if (janelaSenha.ShowDialog() == true && janelaSenha.SenhaCorreta) {
-                _podeFechar = true;
-
-                // Avisa o guardião, devolve o Windows ao normal e,
-                // se houver versão baixada, instala depois de fechar.
-                QuiosqueService.AutorizarSaida();
-                QuiosqueService.DesfazerAoSair(ViewModel.Configuracao, new ConfiguracaoService());
-                _atualizacao.InstalarAoSair();
                 TelemetriaService.Registrar("Sistema", "Hub fechado com senha");
+
+                List<string> pendencias = ViewModel.PendenciasAoSair();
+                if (pendencias.Count > 0) {
+                    // Pergunta e envia depois que este evento termina (não dá para abrir janela dentro do Closing).
+                    e.Cancel = true;
+                    Dispatcher.BeginInvoke(() => {
+                        PendenciasWindow janela = new PendenciasWindow(pendencias, ViewModel.EnviarPendenciasAsync) { Owner = this };
+                        janela.ShowDialog();
+                        TelemetriaService.Registrar("Sistema", "Pendências ao sair", detalhes: janela.Enviou ? "enviadas" : "ficaram para depois");
+                        FinalizarSaida();
+                        Close();
+                    });
+                    return;
+                }
+
+                FinalizarSaida();
                 return;
             }
 
             e.Cancel = true;
+        }
+
+        // Avisa o guardião, devolve o Windows ao normal e,
+        // se houver versão baixada, instala depois de fechar.
+        private void FinalizarSaida() {
+            _podeFechar = true;
+            QuiosqueService.AutorizarSaida();
+            QuiosqueService.DesfazerAoSair(ViewModel.Configuracao, new ConfiguracaoService());
+            _atualizacao.InstalarAoSair();
         }
 
         private void MainWindow_Closed(object? sender, EventArgs e) {

@@ -68,6 +68,8 @@ Tab e Shift+Tab passam pelos botões (moldura ciano), as setas trocam de jogo, E
 
 Jogo que para de responder por 30 s é fechado sozinho, e o hub volta.
 
+Ao sair (com a senha), se ainda houver avaliações, registros ou jogos sem ir para o Drive, o hub pergunta se deve enviar antes. Sem resposta em 30 s, ele envia sozinho e fecha. "Fechar sem enviar" deixa tudo guardado para a próxima vez.
+
 ## Adicionar jogos (Configurações)
 
 **+ ARQUIVO** (.html, .exe ou .zip) ou **+ PASTA**: o jogo é copiado para a pasta de jogos desta máquina e já aparece no hub. Depois vai para o Drive sozinho, pelo script, sem login. Sem internet, fica numa lista e vai na próxima sincronização.
