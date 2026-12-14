@@ -8,6 +8,11 @@ namespace GrafhoGameHub.View {
     public partial class AvaliacaoWindow : Window {
         private readonly MainViewModel _viewModel;
         private bool _enviada;
+        private readonly DateTime _abertaEm = DateTime.Now;
+
+        // Depois de sair do jogo com Esc 3x, um Esc a mais fecharia a avaliação sem querer:
+        // nos primeiros 10 s o Esc não fecha (o mouse no Pular/✕ continua funcionando).
+        private const int SegundosSemEsc = 10;
 
         public AvaliacaoWindow(MainViewModel viewModel) {
             InitializeComponent();
@@ -30,6 +35,13 @@ namespace GrafhoGameHub.View {
             } catch {
                 PainelCelular.Visibility = Visibility.Collapsed;
             }
+            PreviewKeyDown += (_, e) => {
+                if (e.Key == System.Windows.Input.Key.Escape
+                    && _viewModel.AvaliacaoSugerida
+                    && (DateTime.Now - _abertaEm).TotalSeconds < SegundosSemEsc) {
+                    e.Handled = true;
+                }
+            };
             Loaded += (_, _) => MoveFocus(new System.Windows.Input.TraversalRequest(System.Windows.Input.FocusNavigationDirection.First));
         }
 
